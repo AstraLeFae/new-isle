@@ -82,7 +82,7 @@ public class NotifService extends NotificationListenerService {
         if (Hub.flash != null && Hub.flash.key.equals(s.getKey())) Hub.flash = null;
         Hub.changed();
     }
-    static final Set<String> LIVE = new HashSet<>(Arrays.asList(Notification.CATEGORY_CALL, Notification.CATEGORY_NAVIGATION, Notification.CATEGORY_STOPWATCH, Notification.CATEGORY_WORKOUT, Notification.CATEGORY_PROGRESS));
+    static final Set<String> LIVE = new HashSet<>(Arrays.asList(Notification.CATEGORY_CALL, Notification.CATEGORY_NAVIGATION, Notification.CATEGORY_STOPWATCH, Notification.CATEGORY_WORKOUT, Notification.CATEGORY_PROGRESS, Notification.CATEGORY_ALARM));
     void handle(StatusBarNotification s, RankingMap map) {
         Notification n = s.getNotification(); Bundle x = n.extras; String pkg = s.getPackageName();
         if (pkg.equals(getPackageName()) || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return;
@@ -109,11 +109,19 @@ public class NotifService extends NotificationListenerService {
         }
         if (a.title.isEmpty()) { a.title = a.text.isEmpty() ? a.app : a.text; a.text = ""; }
         a.icon = icon(pkg); a.color = Act.accent(a.icon); a.chip = chip; a.open = n.contentIntent;
-        a.call = Notification.CATEGORY_CALL.equals(n.category);
+        a.call = Notification.CATEGORY_CALL.equals(n.category); if (a.call) a.color = Act.GREEN;
+        // входящий звонок или сработавший будильник сразу раскрываем
+        boolean urgent = live && s.isOngoing() && (a.call && x.getInt("android.callType") == 1 || Notification.CATEGORY_ALARM.equals(n.category) && n.fullScreenIntent != null);
         a.chrono = chrono; a.down = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN); a.when = n.when; a.max = max; a.prog = prog; a.indet = ind;
         if (chip.isEmpty() && max > 0 && !ind) a.chip = Math.round(100f * prog / max) + "%";
-        if (n.actions != null) for (Notification.Action t : n.actions) if (t.actionIntent != null && t.getRemoteInputs() == null && a.actions.size() < 3) a.actions.add(t);
-        if (live) Hub.ongoing.put(a.key, a); else { Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
+        if (n.actions != null) for (Notification.Action t : n.actions) if (t.actionIntent != null && t.getRemoteInputs() == null && a.btns.size() < 3) a.btns.add(btn(t, a));
+        if (live) { boolean first = !Hub.ongoing.containsKey(a.key); Hub.ongoing.put(a.key, a); if (first && urgent && Hub.island != null) Hub.island.urgent(a); } else { Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
+    }
+    static Act.Btn btn(Notification.Action t, Act a) {
+        String s = str(t.title), l = s.toLowerCase(Locale.ROOT); int c = a.color;
+        if (a.call) for (String w : new String[]{"отклон", "заверш", "сброс", "decline", "hang", "end", "reject"}) if (l.contains(w)) c = Act.RED;
+        PendingIntent pi = t.actionIntent;
+        return new Act.Btn(s, c, () -> { try { pi.send(null, 0, null, null, null, null, IslandService.launch()); } catch (Exception ignored) {} });
     }
     final Set<String> seen = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>() { @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 200; } });
     String label(String pkg) { try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { return ""; } }

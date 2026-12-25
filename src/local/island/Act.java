@@ -6,14 +6,19 @@ import java.util.*;
 
 /** Одно событие, которое показывает остров. */
 final class Act {
-    static final int MEDIA = 0, ONGOING = 1, NOTIF = 2, CHARGE = 3;
+    static final int MEDIA = 0, ONGOING = 1, NOTIF = 2, CHARGE = 3, INFO = 4;
+    // рисованные значки
+    static final int BOLT = 1, BELL = 2, MUTE = 3, VIBE = 4, MOON = 5, PHONES = 6, LOW = 7, LEAF = 8, LOCK = 9, TORCH = 10, PLANE = 11, CHECK = 12;
+    static final int GREEN = 0xFF5BE584, RED = 0xFFFF5F57, AMBER = 0xFFFFB454, VIOLET = 0xFF9D8CFF, WHITE = 0xFFFFFFFF;
+    static final class Btn { final String title; final int color; final Runnable run; Btn(String t, int c, Runnable r) { title = t; color = c; run = r; } }
+    int glyph;
     final String key; final int type;
     String app = "", title = "", text = "", chip = "";
     Bitmap icon; int color = 0xFF7CF5C4;
     boolean chrono, down, call; long when;          // таймер или секундомер
     int prog, max; boolean indet;                   // прогресс
     long until;                                     // для временных событий
-    PendingIntent open; List<Notification.Action> actions = new ArrayList<>();
+    PendingIntent open; List<Btn> btns = new ArrayList<>();
     MediaController mc; boolean playing; long pos, dur, posAt; float speed = 1;
     Act(String k, int t) { key = k; type = t; }
 

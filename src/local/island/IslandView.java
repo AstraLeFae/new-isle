@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Рисует таблетку и все её анимации. */
 final class IslandView extends View {
-    interface Host { void layoutNeeded(); void openAct(Act a); void nextAct(); void shade(); }
+    interface Host { void layoutNeeded(); void openAct(Act a); void nextAct(); void shade(); void select(String key); void restore(); }
     final Host host; float d;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), img = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -17,7 +17,7 @@ final class IslandView extends View {
     final Typeface bold = Typeface.create(Typeface.DEFAULT, 700, false), med = Typeface.create(Typeface.DEFAULT, 500, false);
 
     // настройки, в пикселях
-    float cy, ch, cwBase, idleW, cam, expW; boolean idle = true, awake = true;
+    float cy, ch, cwBase, idleW, cam, expW; boolean idle = true, awake = true, iphone, mic, cams;
 
     final Spring e = new Spring(0, 260, .74f, .001f);      // раскрытие
     final Spring w, h;                                     // ширина свёрнутой, высота раскрытой
@@ -28,6 +28,8 @@ final class IslandView extends View {
     final Spring art = new Spring(1, 220, .65f, .003f);    // смена обложки
     final Spring btn = new Spring(1, 520, .5f, .002f); int btnId = -1;
     final Spring eq = new Spring(0, 90, 1f, .003f);        // громкость эквалайзера
+    final Spring bub = new Spring(0, 230, .7f, .003f);     // второй пузырёк
+    Act second, bubAct; float bubX;
     int lastW, lastH, lastX;
     Act cur, prev; Bitmap oldArt; float seek = -1; boolean want;
     long last, chargeAt; final Handler ui = new Handler(Looper.getMainLooper());
@@ -45,15 +47,16 @@ final class IslandView extends View {
     static float smooth(float v) { v = sat(v); return v * v * (3 - 2 * v); }
 
     // ---------- состояние ----------
-    void setAct(Act a) {
+    void setAct(Act a, Act sec) {
+        second = sec; if (sec != null) bubAct = sec;
         boolean same = a != null && cur != null && a.key.equals(cur.key);
         if (same) {
             if (a.type == Act.MEDIA && (!a.title.equals(cur.title) || (cur.icon != a.icon && a.icon != null))) { oldArt = cur.icon; art.snap(0); art.t = 1; }
         } else if (a != cur) {
             prev = cur; mix.snap(0); mix.t = 1; oldArt = null; art.snap(1); seek = -1;
             pp.snap(a != null && a.playing ? 1 : 0);
-            if (a != null && a.type == Act.CHARGE) chargeAt = SystemClock.uptimeMillis();
-            if (a == null || a.type == Act.CHARGE) want = false;
+            chargeAt = SystemClock.uptimeMillis();
+            if (a == null) want = false;
         }
         cur = a; retarget(); kick();
     }
@@ -64,24 +67,26 @@ final class IslandView extends View {
         }
         w.t = cur == null ? Math.min(idleW, cwBase) : cwBase;
         e.t = want && cur != null ? 1 : 0;
-        vis.t = (cur != null || idle) && awake ? 1 : 0;
+        vis.t = (cur != null || idle || !Hub.hidden.isEmpty()) && awake ? 1 : 0;
+        bub.t = second != null && !want && awake ? 1 : 0;
         host.layoutNeeded();
     }
-    void expand(boolean on) {
-        if (on && (cur == null || cur.type == Act.CHARGE)) return;
+    void expand(boolean on) { expand(on, 9000); }
+    void expand(boolean on, long ms) {
+        if (on && cur == null) return;
         want = on; seek = -1; ui.removeCallbacks(autoClose);
-        if (on) ui.postDelayed(autoClose, 9000);
+        if (on) ui.postDelayed(autoClose, ms);
         retarget(); kick();
     }
     boolean big() { return want || e.x > .004f || e.t > 0; }
-    float collapsedW() { return Math.max(w.x, w.t) * 1.12f + dp(10); }
+    float collapsedW() { return Math.max(w.x, w.t) * 1.12f + dp(10) + (second != null || bub.x > 0 ? 2 * (ch + dp(8)) : 0); }
     float top() { return Math.max(0, cy - ch / 2); }
     void kick() { if (last == 0) last = System.nanoTime(); setVisibility(VISIBLE); invalidate(); }
     float expH(Act a) {
         if (a.type == Act.MEDIA) return dp(196);
         float v = dp(48 + 54 + 18);
         if (a.max > 0 || a.indet) v += dp(22);
-        if (!a.actions.isEmpty()) v += dp(48);
+        if (!a.btns.isEmpty()) v += dp(48);
         return v;
     }
 
@@ -89,17 +94,17 @@ final class IslandView extends View {
     @Override protected void onDraw(Canvas c) {
         long now = System.nanoTime(); float dt = last == 0 ? .008f : Math.min(.032f, (now - last) / 1e9f); last = now;
         boolean wasBig = big(), move = false;
-        for (Spring s : new Spring[]{e, w, h, vis, mix, press, pp, art, btn, eq}) move |= s.step(dt);
+        for (Spring s : new Spring[]{e, w, h, vis, mix, press, pp, art, btn, eq, bub}) move |= s.step(dt);
         hits.clear();
         if (vis.x > .02f) paint(c);
         if (move) postInvalidateOnAnimation();
         else {
-            last = 0; prev = null; oldArt = null;
+            last = 0; prev = null; oldArt = null; if (bub.x == 0) bubAct = null;
             if (vis.x == 0) { post(() -> { if (vis.x == 0 && vis.t == 0) setVisibility(GONE); }); }
             else if (awake && cur != null) {
                 ui.removeCallbacks(tick);
-                boolean live = cur.type == Act.CHARGE || cur.type == Act.MEDIA && cur.playing || cur.indet && e.x > 0;
-                if (live) { last = now; postInvalidateDelayed(e.x > 0 || cur.type == Act.CHARGE ? 16 : 33); }
+                boolean live = cur.type == Act.CHARGE || cur.glyph > 0 && SystemClock.uptimeMillis() - chargeAt < 1800 || cur.type == Act.MEDIA && cur.playing || cur.indet && e.x > 0;
+                if (live) { last = now; postInvalidateDelayed(e.x > 0 || cur.glyph > 0 ? 16 : 33); }
                 else if (cur.chrono) ui.postDelayed(tick, 500);
             }
         }
@@ -113,6 +118,7 @@ final class IslandView extends View {
         c.save();
         c.scale(sc * vis.x, sc * vis.x, cx, cy);
         r.set(cx - W / 2, top, cx + W / 2, top + H);
+        paintBubble(c, cx, W, E);
         int col = cur == null ? 0 : cur.color;
         // свечение вокруг при зарядке
         if (cur != null && cur.type == Act.CHARGE) {
@@ -133,6 +139,9 @@ final class IslandView extends View {
         float m = sat(mix.x);
         if (prev != null && m < 1) layer(c, prev, 1 - smooth(m * 2), 1 - .15f * m, W, H, cx, false);
         if (cur != null) layer(c, cur, smooth(prev == null ? m : m * 1.6f - .6f), lerp(.8f, 1, m), W, H, cx, true);
+        if ((mic || cams) && E < .5f) { // камера или микрофон заняты: точка у объектива
+            p.setColor(alpha(cams ? Act.GREEN : Act.AMBER, 1 - E * 2)); c.drawCircle(cx - cam / 2 - dp(6), cy, dp(2.6f), p);
+        }
         c.restore();
         if (E > .01f) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(.8f)); p.setColor(alpha(0xFFFFFFFF, .13f * E)); c.drawPath(clip, p); p.setStyle(Paint.Style.FILL); }
         c.restore();
@@ -147,7 +156,10 @@ final class IslandView extends View {
         // значок или обложка «перелетает» между свёрнутым и раскрытым видом
         float s0 = ch * .68f, s1 = dp(56), S = lerp(s0, s1, e.x);
         float ix = lerp(L + ch * .5f + dp(1), L + dp(20) + s1 / 2, E), iy = lerp(T + ch / 2, T + dp(46) + s1 / 2, E);
-        if (a.type == Act.CHARGE) bolt(c, L + ch * .52f, T + ch / 2, ch * .5f, a.color);
+        if (a.glyph > 0) {
+            q.set(ix - S / 2, iy - S / 2, ix + S / 2, iy + S / 2); p.setColor(alpha(a.color, .2f * E)); c.drawRoundRect(q, dp(16), dp(16), p);
+            glyph(c, a.glyph, ix, iy, lerp(ch * .54f, dp(32), e.x), a.color, live ? (SystemClock.uptimeMillis() - chargeAt) / 1000f : 9);
+        }
         else {
             float rad = a.type == Act.MEDIA ? lerp(s0 * .3f, dp(14), E) : lerp(s0 / 2, dp(16), E);
             float k = live ? art.x : 1, g = a.type == Act.MEDIA && !a.playing ? lerp(1, .9f, E * (1 - sat(pp.x))) : 1;
@@ -158,7 +170,8 @@ final class IslandView extends View {
         if (a.type == Act.MEDIA) equalizer(c, lerp(Rr - ch * .5f - dp(3), Rr - dp(34), E), lerp(T + ch / 2, T + dp(24), E), lerp(ch * .5f, dp(20), E), a.color);
         if (col > 0) {
             float right = Rr - ch * .32f, room = W / 2 - cam / 2 - ch * .32f - dp(3);
-            if (a.type == Act.CHARGE) text(c, a.chip, right, T + ch / 2, 13, bold, alpha(a.color, col), Paint.Align.RIGHT, room, true);
+            if (a.type >= Act.CHARGE && a.chip.equals("✓")) glyph(c, Act.CHECK, Rr - ch * .54f, T + ch / 2, ch * .46f, alpha(a.color, col), live ? (SystemClock.uptimeMillis() - chargeAt) / 1000f - .25f : 9);
+            else if (a.type >= Act.CHARGE) text(c, a.chip, right, T + ch / 2, 13, bold, alpha(a.color, col), Paint.Align.RIGHT, room, true);
             else if (a.type == Act.NOTIF) {
                 float k = live ? lerp(.3f, 1, mix.x) : 1; bubble(c, Rr - ch * .54f, T + ch / 2, ch * .5f * k, alpha(a.color, col));
             } else if (a.type == Act.ONGOING) {
@@ -215,15 +228,15 @@ final class IslandView extends View {
             p.setColor(alpha(a.color, al)); q.right = lerp(x, rr, f); c.drawRoundRect(q, dp(3), dp(3), p);
             y += dp(22);
         }
-        int n = Math.min(3, a.actions.size());
+        int n = Math.min(3, a.btns.size());
         for (int i = 0; i < n; i++) {
             float g = dp(8), bw = (rr - x - g * (n - 1)) / n, bx = x + i * (bw + g), k = live && btnId == 20 + i ? btn.x : 1;
             q.set(bx, y - dp(6), bx + bw, y + dp(30));
             RectF hit = new RectF(q);
             c.save(); c.scale(k, k, q.centerX(), q.centerY());
-            p.setColor(alpha(a.color, .2f * al)); c.drawRoundRect(q, dp(18), dp(18), p);
-            CharSequence t = a.actions.get(i).title;
-            text(c, t == null ? "" : t.toString(), q.centerX(), q.centerY(), 13, med, alpha(a.color, al), Paint.Align.CENTER, bw - dp(14), true);
+            Act.Btn b = a.btns.get(i); boolean solid = a.call; // кнопки звонка яркие, как у iPhone
+            p.setColor(alpha(b.color, (solid ? 1 : .2f) * al)); c.drawRoundRect(q, dp(18), dp(18), p);
+            text(c, b.title, q.centerX(), q.centerY(), 13, med, alpha(solid ? 0xFF000000 : b.color, al), Paint.Align.CENTER, bw - dp(14), true);
             c.restore();
             if (live) hits.add(new Hit(hit, 20 + i));
         }
@@ -282,6 +295,59 @@ final class IslandView extends View {
         path.moveTo(.1f, -.5f); path.lineTo(-.32f, .08f); path.lineTo(-.04f, .08f); path.lineTo(-.1f, .5f); path.lineTo(.32f, -.1f); path.lineTo(.04f, -.1f); path.close();
         p.setColor(color); c.drawPath(path, p); c.restore();
     }
+    /** Второе событие: капля, которая отделяется от острова справа. */
+    void paintBubble(Canvas c, float cx, float W, float E) {
+        float B = bub.x * (1 - sat(E * 4)); Act a = second != null ? second : bubAct; bubX = 0;
+        if (B < .02f || a == null) return;
+        float edge = cx + W / 2, br = ch / 2 * lerp(.6f, 1, sat(B)), bx = lerp(edge - ch / 2, edge + dp(6) + ch / 2, B);
+        p.setColor(0xFF000000); c.drawCircle(bx, cy, br, p);
+        float n = ch * .36f * (1 - sat(B / .9f)); if (n > 0) c.drawRect(edge - ch / 2, cy - n, bx, cy + n, p);
+        float s = ch * .6f * sat(B);
+        if (a.max > 0) { ring(c, bx, cy, br - dp(3.5f), a.prog / (float) a.max, a.color, 1); s *= .72f; }
+        if (a.glyph > 0) glyph(c, a.glyph, bx, cy, s * .85f, a.color, 9); else bmp(c, a.icon, bx, cy, s, s / 2, a.color);
+        if (second != null) bubX = bx;
+    }
+    /** Значки нарисованы в квадрате от -0,5 до 0,5; t: секунды с появления. */
+    void glyph(Canvas c, int g, float x, float y, float s, int color, float t) {
+        if (g == Act.BOLT) { bolt(c, x, y, s, color); return; }
+        float in = smooth(t / .4f), fade = Math.max(0, 1 - t);
+        c.save(); c.translate(x, y); c.scale(s, s); p.setColor(color); p.setStrokeWidth(.1f); p.setStrokeCap(Paint.Cap.ROUND); path.rewind();
+        if (g == Act.BELL || g == Act.MUTE) {
+            c.save(); c.rotate((float) Math.sin(t * 24) * 20 * fade, 0, -.4f);
+            path.moveTo(-.38f, .24f); path.lineTo(.38f, .24f); path.cubicTo(.27f, .12f, .28f, 0, .28f, -.1f); path.cubicTo(.28f, -.52f, -.28f, -.52f, -.28f, -.1f); path.cubicTo(-.28f, 0, -.27f, .12f, -.38f, .24f); path.close();
+            c.drawPath(path, p); c.drawCircle(0, .36f, .1f, p); c.restore();
+            if (g == Act.MUTE) { float k = smooth((t - .15f) / .3f), z = lerp(-.42f, .42f, k); int a0 = p.getColor(); if (k > 0) { p.setStrokeWidth(.24f); p.setColor(0xFF000000); c.drawLine(-.42f, -.42f, z, z, p); p.setStrokeWidth(.1f); p.setColor(a0); c.drawLine(-.42f, -.42f, z, z, p); } }
+        } else if (g == Act.VIBE) {
+            c.translate((float) Math.sin(t * 70) * .06f * fade, 0); q.set(-.18f, -.36f, .18f, .36f); c.drawRoundRect(q, .08f, .08f, p);
+            for (int i = -1; i < 2; i += 2) { c.drawLine(i * .32f, -.2f, i * .32f, .2f, p); c.drawLine(i * .47f, -.1f, i * .47f, .1f, p); }
+        } else if (g == Act.MOON) {
+            c.rotate(-70 * (1 - in)); path.addCircle(0, 0, .44f, Path.Direction.CW); Path cut = new Path(); cut.addCircle(.22f, -.18f, .37f, Path.Direction.CW); path.op(cut, Path.Op.DIFFERENCE); c.drawPath(path, p);
+        } else if (g == Act.PHONES) {
+            float k = 1 + .18f * (float) Math.sin(t * 14) * fade; c.scale(k, k);
+            p.setStyle(Paint.Style.STROKE); q.set(-.36f, -.38f, .36f, .36f); c.drawArc(q, 180, 180, false, p); p.setStyle(Paint.Style.FILL);
+            for (int i = -1; i < 2; i += 2) { q.set(i * .35f - .11f, 0, i * .35f + .11f, .4f); c.drawRoundRect(q, .1f, .1f, p); }
+        } else if (g == Act.LOW) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(.07f); q.set(-.46f, -.24f, .34f, .24f); c.drawRoundRect(q, .1f, .1f, p); p.setStyle(Paint.Style.FILL);
+            q.set(.41f, -.09f, .48f, .09f); c.drawRoundRect(q, .03f, .03f, p); q.set(-.37f, -.15f, lerp(.25f, -.2f, in), .15f); c.drawRoundRect(q, .04f, .04f, p);
+        } else if (g == Act.LEAF) {
+            c.rotate(-40 * (1 - in)); path.moveTo(-.3f, .32f); path.cubicTo(-.55f, -.3f, .1f, -.44f, .42f, -.4f); path.cubicTo(.46f, .12f, .2f, .46f, -.3f, .32f); path.close(); c.drawPath(path, p);
+            p.setColor(0xFF000000); p.setStrokeWidth(.06f); c.drawLine(-.3f, .32f, .16f, -.14f, p); p.setColor(color); c.drawLine(-.42f, .44f, -.28f, .3f, p);
+        } else if (g == Act.LOCK) {
+            float k = smooth((t - .3f) / .3f); q.set(-.3f, -.02f, .3f, .44f); c.drawRoundRect(q, .1f, .1f, p);
+            c.translate(0, -.08f * k); c.rotate(-28 * k, -.18f, 0); path.moveTo(-.18f, .02f); path.lineTo(-.18f, -.18f); q.set(-.18f, -.38f, .18f, -.02f); path.arcTo(q, 180, 180); path.lineTo(.18f, .02f - .1f * k);
+            p.setStyle(Paint.Style.STROKE); c.drawPath(path, p); p.setStyle(Paint.Style.FILL);
+        } else if (g == Act.TORCH) {
+            path.moveTo(-.24f, -.44f); path.lineTo(.24f, -.44f); path.lineTo(.24f, -.24f); path.lineTo(.12f, -.06f); path.lineTo(.12f, .44f); path.lineTo(-.12f, .44f); path.lineTo(-.12f, -.06f); path.lineTo(-.24f, -.24f); path.close(); c.drawPath(path, p);
+            p.setColor(0xFF000000); c.drawCircle(0, .1f, .05f, p);
+        } else if (g == Act.PLANE) {
+            c.translate(-.5f * (1 - in), .5f * (1 - in)); c.rotate(45); float[] v = {.08f, -.34f, .08f, -.1f, .46f, .14f, .46f, .24f, .08f, .12f, .06f, .32f, .17f, .41f, .17f, .48f};
+            path.moveTo(0, -.48f); for (int i = 0; i < v.length; i += 2) path.lineTo(v[i], v[i + 1]); path.lineTo(0, .42f); for (int i = v.length - 2; i >= 0; i -= 2) path.lineTo(-v[i], v[i + 1]); path.close(); c.drawPath(path, p);
+        } else if (g == Act.CHECK && t > 0) {
+            float a1 = sat(in * 2.5f), a2 = sat((in - .4f) / .6f); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(.14f); p.setStrokeJoin(Paint.Join.ROUND);
+            path.moveTo(-.32f, .02f); path.lineTo(lerp(-.32f, -.08f, a1), lerp(.02f, .26f, a1)); if (a2 > 0) path.lineTo(lerp(-.08f, .36f, a2), lerp(.26f, -.24f, a2)); c.drawPath(path, p); p.setStyle(Paint.Style.FILL);
+        }
+        c.restore();
+    }
     void playPause(Canvas c, float x, float y, float s, int color) {
         float k = sat(pp.x); p.setColor(color);
         if (k > .01f) { c.save(); c.scale(k, k, x, y); for (int i = -1; i < 2; i += 2) { q.set(x + i * s * .5f - s * .24f, y - s * .85f, x + i * s * .5f + s * .24f, y + s * .85f); c.drawRoundRect(q, s * .2f, s * .2f, p); } c.restore(); }
@@ -300,6 +366,7 @@ final class IslandView extends View {
     void longTap() {
         if (cur == null || moved) return;
         longDone = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); press.t = 1;
+        if (iphone && !want) { expand(true); return; }
         Act a = cur; expand(false); host.openAct(a); kick();
     }
     int hit(float x, float y) { for (Hit t : hits) if (t.r.contains(x, y)) return t.id; return -1; }
@@ -308,8 +375,9 @@ final class IslandView extends View {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_OUTSIDE: if (want) expand(false); return true;
             case MotionEvent.ACTION_DOWN:
-                dx = x; dy = y; moved = longDone = false; down = e.x > .8f ? hit(x, y) : -1;
+                dx = x; dy = y; moved = longDone = false; down = e.x > .8f ? hit(x, y) : bubX > 0 && x > bubX - ch / 2 - dp(3) ? 99 : -1;
                 ui.removeCallbacks(autoClose);
+                if (down == 99) { kick(); return true; }
                 if (down == 10) seekTo(x);
                 else if (down >= 0) { btnId = down; btn.t = .82f; }
                 else { press.t = want ? .98f : .92f; ui.postDelayed(longPress, 480); }
@@ -321,7 +389,7 @@ final class IslandView extends View {
             case MotionEvent.ACTION_CANCEL: case MotionEvent.ACTION_UP:
                 ui.removeCallbacks(longPress); press.t = 1; btn.t = 1;
                 if (want) ui.postDelayed(autoClose, 9000);
-                if (ev.getActionMasked() == MotionEvent.ACTION_UP && !longDone && cur != null) up(x, y);
+                if (ev.getActionMasked() == MotionEvent.ACTION_UP && !longDone) { if (cur != null) up(x, y); else host.restore(); }
                 seek = -1; down = -1; kick(); return true;
         }
         return true;
@@ -333,6 +401,7 @@ final class IslandView extends View {
             if (a.mc != null && seek >= 0) { a.pos = (long) (seek * a.dur); a.posAt = SystemClock.elapsedRealtime(); a.mc.getTransportControls().seekTo(a.pos); }
             return;
         }
+        if (down == 99) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); if (second != null) host.select(second.key); return; }
         if (moved) {
             float mx = x - dx, my = y - dy;
             if (down >= 0) return;
@@ -345,11 +414,10 @@ final class IslandView extends View {
         if (down >= 0 && a.mc != null) {
             android.media.session.MediaController.TransportControls t = a.mc.getTransportControls();
             if (down == 0) t.skipToPrevious(); else if (down == 2) t.skipToNext(); else if (a.playing) t.pause(); else t.play();
-        } else if (down >= 20 && down - 20 < a.actions.size()) {
-            try { a.actions.get(down - 20).actionIntent.send(); } catch (Exception ignored) {}
-            if (a.type == Act.NOTIF) expand(false);
+        } else if (down >= 20 && down - 20 < a.btns.size()) {
+            a.btns.get(down - 20).run.run(); if (a.type != Act.MEDIA) expand(false);
         } else if (down < 0) {
-            if (!want) expand(true); else { expand(false); host.openAct(a); }
+            if (!want && iphone && (a.open != null || a.mc != null)) host.openAct(a); else if (!want) expand(true); else { expand(false); host.openAct(a); }
         }
     }
 }

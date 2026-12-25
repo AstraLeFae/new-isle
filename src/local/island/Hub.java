@@ -6,7 +6,8 @@ import java.util.*;
 final class Hub {
     static IslandService island; static NotifService notif;
     static Act media, flash; static long pausedAt;
-    static final Map<String, Act> ongoing = new LinkedHashMap<>();
+    static final Map<String, Act> ongoing = new LinkedHashMap<>(), system = new LinkedHashMap<>();
+    static final Set<String> hidden = new HashSet<>();   // убранные смахиванием
     static SharedPreferences prefs(Context c) {
         SharedPreferences p = c.getSharedPreferences("p", 0);
         // 1.3: новые пропорции, ближе к Dynamic Island; один раз заменяют прежние

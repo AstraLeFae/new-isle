@@ -20,7 +20,8 @@ public class MainActivity extends Activity {
         setContentView(sv);
         getWindow().getInsetsController().setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
         text(box, "Остров", 30, 0xFFFFFFFF, true); text(box, "Без интернета и рекламы. Все данные остаются на телефоне.", 14, 0xFF9AA0AE, false);
-        LinearLayout c = card("Доступы");
+        LinearLayout c = card("Главный переключатель"); master(c);
+        c = card("Доступы");
         st1 = link(c, () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         st2 = link(c, () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(this, NotifService.class).flattenToString())));
         c = card("Проверка"); TextView demo = link(c, () -> { if (Hub.island != null) Hub.island.demo(); else Toast.makeText(this, "Сначала включите специальные возможности", Toast.LENGTH_LONG).show(); });
@@ -29,9 +30,11 @@ public class MainActivity extends Activity {
         slide(c, "Ширина с событием", "w", 90, 140, 122); slide(c, "Ширина в покое", "iw", 50, 140, 92); slide(c, "Высота", "h", 24, 44, 34); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
         c = card("Что показывать");
         sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Сразу раскрывать уведомления", "peek", false); sw(c, "Зарядка", "charge");
+        sw(c, "Звук, режимы, наушники, батарея, фонарик", "sys"); sw(c, "Замочек при разблокировке", "unlock"); sw(c, "Точка: камера или микрофон заняты", "priv"); sw(c, "Второй пузырёк для двух событий", "bubble");
         c = card("Now Bar от Samsung"); nowBar(c);
         text(c, "Плашка Samsung слева у часов: музыка, таймеры, звонки. Если включить её вместе с островом, события будут видны дважды.", 14, 0xFFB8BCC8, false);
-        c = card("Жесты"); text(c, "Нажатие: раскрыть\nДолгое нажатие: открыть приложение\nВлево или вправо: следующее событие\nВверх: свернуть\nВниз: шторка уведомлений", 14, 0xFFB8BCC8, false);
+        c = card("Жесты"); sw(c, "Как у iPhone: нажатие открывает приложение, удержание раскрывает", "iphone", false);
+        text(c, "Обычно: нажатие раскрывает, удержание открывает приложение\nНа второй пузырёк: поменять события местами\nВлево или вправо: следующее событие или спрятать\nНа пустой остров: вернуть спрятанное\nВверх: свернуть\nВниз: шторка уведомлений", 14, 0xFFB8BCC8, false);
     }
     @Override protected void onResume() {
         super.onResume();
@@ -48,10 +51,21 @@ public class MainActivity extends Activity {
         Switch s = new Switch(this); s.setText("Показывать Now Bar"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(nowBarOn());
         s.setOnClickListener(v -> {
             boolean on = s.isChecked();
-            try { Settings.Secure.putInt(getContentResolver(), NOW_BAR, on ? 1 : 0); sp.edit().putBoolean("nowbar", on).apply(); }
-            catch (SecurityException e) { s.setChecked(!on); Toast.makeText(this, "Нет разрешения. Можно вручную: Good Lock → QuickStar → Ongoing Chip", Toast.LENGTH_LONG).show(); }
+            if (!setNowBar(on)) s.setChecked(!on);
         });
+        l.addView(s, new LinearLayout.LayoutParams(-1, -2)); bar = s;
+    }
+    Switch bar;
+    boolean setNowBar(boolean on) {
+        try { Settings.Secure.putInt(getContentResolver(), NOW_BAR, on ? 1 : 0); sp.edit().putBoolean("nowbar", on).apply(); return true; }
+        catch (SecurityException e) { Toast.makeText(this, "Нет разрешения. Можно вручную: Good Lock → QuickStar → Ongoing Chip", Toast.LENGTH_LONG).show(); return false; }
+    }
+    /** Остров или обычный Android: прячет одно и возвращает другое. */
+    void master(LinearLayout l) {
+        Switch s = new Switch(this); s.setText("Остров включён"); s.setTextSize(20); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(56)); s.setChecked(sp.getBoolean("master", true));
+        s.setOnClickListener(v -> { boolean on = s.isChecked(); sp.edit().putBoolean("master", on).apply(); if (setNowBar(!on) && bar != null) bar.setChecked(!on); });
         l.addView(s, new LinearLayout.LayoutParams(-1, -2));
+        text(l, "Выключите, чтобы вернуть обычный Android: остров исчезнет, Now Bar от Samsung появится. Настройки сохранятся.", 14, 0xFFB8BCC8, false);
     }
     int px(float v) { return Math.round(v * d); }
     LinearLayout card(String t) {

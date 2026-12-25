@@ -11,12 +11,11 @@ import java.util.*;
 
 /** Держит окно острова поверх строки состояния. События экрана не запрашивает. */
 public class IslandService extends AccessibilityService implements IslandView.Host, SharedPreferences.OnSharedPreferenceChangeListener {
-    WindowManager wm; IslandView v; WindowManager.LayoutParams lp; String chosen; SharedPreferences sp;
+    Sys sys; WindowManager wm; IslandView v; WindowManager.LayoutParams lp; String chosen; SharedPreferences sp;
     final Handler ui = new Handler(Looper.getMainLooper()); final Runnable later = this::update;
     final BroadcastReceiver rx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            if (Intent.ACTION_POWER_CONNECTED.equals(i.getAction())) ui.postDelayed(IslandService.this::charge, 600);
-            update();
+            if (!sys.event(i, isInitialStickyBroadcast())) update();
         }
     };
 
@@ -31,11 +30,12 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         lp.setFitInsetsTypes(0);
         if (Build.VERSION.SDK_INT >= 34) lp.setCanPlayMoveAnimation(false);
-        config(); wm.addView(v, lp); Hub.island = this;
+        config(); wm.addView(v, lp); Hub.island = this; sys = new Sys(this);
         IntentFilter f = new IntentFilter();
-        for (String a : new String[]{Intent.ACTION_POWER_CONNECTED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT}) f.addAction(a);
+        for (String a : new String[]{Intent.ACTION_POWER_CONNECTED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED,
+            android.media.AudioManager.RINGER_MODE_CHANGED_ACTION, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED, PowerManager.ACTION_POWER_SAVE_MODE_CHANGED}) f.addAction(a);
         registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED);
-        update();
+        sys.start(); update();
     }
     void config() {
         float d = getResources().getDisplayMetrics().density; Rect b = wm.getMaximumWindowMetrics().getBounds(), cut = null;
@@ -44,7 +44,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         v.cam = has ? cut.width() : 24 * d;
         v.cy = (has ? cut.bottom * .58f : 22 * d) + sp.getInt("y", 0) * d / 2;
         v.ch = sp.getInt("h", 34) * d; v.idleW = sp.getInt("iw", 92) * d; v.cwBase = Math.min(140, sp.getInt("w", 122)) * d;
-        v.expW = Math.min(Math.min(b.width(), b.height()) - 8 * d, 420 * d); v.idle = sp.getBoolean("idle", true);
+        v.expW = Math.min(Math.min(b.width(), b.height()) - 8 * d, 420 * d); v.idle = sp.getBoolean("idle", true); v.iphone = sp.getBoolean("iphone", false);
         lp.x = Math.round((has ? cut.exactCenterX() - b.width() / 2f : 0) + sp.getInt("x", 0) * d / 2);
     }
     @Override public void onSharedPreferenceChanged(SharedPreferences s, String k) { config(); update(); }
@@ -57,7 +57,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         if (Hub.flash != null) {
             long left = Hub.flash.until - now;
             if (left <= 0 && !v.want) Hub.flash = null;
-            else if (Hub.flash.type == Act.CHARGE || !locked) { l.add(Hub.flash); ui.postDelayed(later, Math.max(300, left + 20)); }
+            else if (Hub.flash.type >= Act.CHARGE || !locked) { l.add(Hub.flash); ui.postDelayed(later, Math.max(300, left + 20)); }
         }
         if (!locked && on("ongoing")) for (Act a : Hub.ongoing.values()) if (a.call) l.add(a);
         if (Hub.media != null && on("media")) {
@@ -65,18 +65,33 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
             if (left > 0 || v.want) { l.add(Hub.media); if (!Hub.media.playing) ui.postDelayed(later, Math.max(1000, left + 20)); }
         }
         if (!locked && on("ongoing")) for (Act a : Hub.ongoing.values()) if (!a.call) l.add(a);
+        if (on("sys")) l.addAll(Hub.system.values());
+        if (!Hub.hidden.isEmpty()) { Set<String> k = new HashSet<>(); for (Act a : l) k.add(a.key); Hub.hidden.retainAll(k); l.removeIf(a -> a != Hub.flash && Hub.hidden.contains(a.key)); }
         return l;
     }
     void update() {
         if (v == null) return;
         ui.removeCallbacks(later);
+        if (!on("master")) { Hub.flash = null; v.want = false; v.awake = false; v.setAct(null, null); return; } // обычный Android
         List<Act> l = acts(); Act a = l.isEmpty() ? null : l.get(0);
         if (a != null && a != Hub.flash) for (Act b : l) if (b.key.equals(chosen)) a = b;
         // раскрытое событие не подменяем, пока человек с ним работает
         if (v.want && v.cur != null) for (Act b : l) if (b.key.equals(v.cur.key)) a = b;
         boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         v.awake = !land && getSystemService(PowerManager.class).isInteractive();
-        v.setAct(a);
+        Act sec = null; if (on("bubble")) for (Act b : l) if (b != a && b != Hub.flash) { sec = b; break; }
+        v.setAct(a, sec);
+    }
+    void info(int glyph, String title, String text, String chip, int color, long ms, Act.Btn... b) {
+        Act a = new Act("i" + ++infoN, Act.INFO); a.glyph = glyph; a.app = "Телефон"; a.title = title; a.text = text; a.chip = chip; a.color = color; a.btns.addAll(Arrays.asList(b)); Hub.flash(a, ms);
+    }
+    int infoN;
+    /** Входящий звонок, будильник: показать главным и раскрыть. */
+    void urgent(Act a) { chosen = a.key; Hub.flash = null; update(); if (v != null && v.cur == a) v.expand(true, 30000); }
+    static Bundle launch() {
+        ActivityOptions o = ActivityOptions.makeBasic();
+        if (Build.VERSION.SDK_INT >= 34) o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+        return o.toBundle();
     }
     /** Сразу раскрыть уведомление и свернуть через 4,5 секунды. */
     void peek(Act a) {
@@ -86,26 +101,37 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     void charge() {
         if (!on("charge")) return;
         int pct = getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        Act a = new Act("charge", Act.CHARGE); a.chip = pct + "%"; a.color = pct < 20 ? 0xFFFFB454 : 0xFF5BE584; Hub.flash(a, 4500);
+        Act a = new Act("charge", Act.CHARGE); a.glyph = Act.BOLT; a.chip = pct + "%"; a.color = pct < 20 ? Act.AMBER : Act.GREEN;
+        long left = getSystemService(BatteryManager.class).computeChargeTimeRemaining(); a.app = "Батарея"; a.title = "Зарядка: " + pct + "%";
+        if (left > 0) a.text = "До полной: " + (left >= 3600000 ? left / 3600000 + " ч " : "") + left / 60000 % 60 + " мин"; Hub.flash(a, 4500);
     }
     Bitmap own() { return Hub.notif == null ? null : Hub.notif.icon(getPackageName()); }
     /** Показ возможностей без настоящих уведомлений. */
     void demo() {
-        charge();
-        ui.postDelayed(() -> { Act a = new Act("demo", Act.NOTIF); a.app = "Остров"; a.title = "Привет!"; a.text = "Так выглядит уведомление"; a.color = 0xFF9D8CFF; a.icon = own(); Hub.flash(a, 5000); }, 5000);
-        ui.postDelayed(() -> { if (v != null) v.expand(true); }, 7000);
-        ui.postDelayed(() -> { if (v != null) v.expand(false); }, 10000);
-        ui.postDelayed(() -> { Act a = new Act("demo2", Act.ONGOING); a.app = "Таймер"; a.title = "Чай"; a.chrono = a.down = true; a.when = System.currentTimeMillis() + 90000; a.max = 100; a.prog = 40; a.color = 0xFFFFB454; a.icon = own(); Hub.ongoing.put("demo2", a); chosen = "demo2"; update(); }, 11000);
-        ui.postDelayed(() -> { if (v != null) v.expand(true); }, 13000);
-        ui.postDelayed(() -> { if (v != null) v.expand(false); Hub.ongoing.remove("demo2"); update(); }, 17000);
+        long t = 0;
+        at(t, () -> info(Act.LOCK, "Разблокировано", "", "", Act.WHITE, 1700));
+        at(t += 2000, () -> info(Act.MUTE, "Без звука", "", "Тихо", Act.RED, 2200));
+        at(t += 2500, () -> info(Act.PHONES, "Наушники", "Подключены", "✓", Act.GREEN, 2200));
+        at(t += 2500, this::charge);
+        at(t += 2500, () -> { Act a = new Act("demo", Act.NOTIF); a.app = "Остров"; a.title = "Привет!"; a.text = "Так выглядит уведомление"; a.color = Act.VIOLET; a.icon = own(); Hub.flash(a, 5000); });
+        at(t += 1500, () -> v.expand(true)); at(t += 2500, () -> v.expand(false));
+        at(t += 1000, () -> {
+            Hub.flash = null;
+            Act a = new Act("demo2", Act.ONGOING); a.app = "Таймер"; a.title = "Чай"; a.chrono = a.down = true; a.when = System.currentTimeMillis() + 90000; a.color = Act.AMBER; a.icon = own();
+            a.btns.add(new Act.Btn("Пауза", Act.AMBER, () -> {})); a.btns.add(new Act.Btn("Стоп", Act.RED, () -> {})); Hub.ongoing.put(a.key, a);
+            Act b = new Act("demo3", Act.ONGOING); b.app = "Доставка"; b.title = "Курьер в пути"; b.text = "Будет через 12 минут"; b.max = 100; b.prog = 65; b.chip = "65%"; b.color = 0xFF5AC8FA; b.icon = own(); Hub.ongoing.put(b.key, b);
+            chosen = "demo2"; update(); });
+        at(t += 2500, () -> v.expand(true)); at(t += 2500, () -> v.expand(false)); at(t += 1000, () -> select("demo3"));
+        at(t += 2500, () -> { Hub.ongoing.remove("demo2"); Hub.ongoing.remove("demo3"); update(); });
     }
+    void at(long ms, Runnable r) { ui.postDelayed(() -> { if (v != null) r.run(); }, ms); }
 
     @Override public void layoutNeeded() {
         if (v == null || !v.isAttachedToWindow()) return;
         boolean big = v.big(); float d = v.d, top = v.top();
         int w = Math.round(big ? v.expW * 1.06f : v.collapsedW()), h = Math.round(big ? top + Math.max(v.h.x, v.h.t) * 1.1f + 8 * d : top + v.ch * 1.1f + 6 * d);
         int fl = lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        if (v.cur == null || v.vis.t == 0) fl |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; // пустой остров не мешает шторке
+        if (v.cur == null && Hub.hidden.isEmpty() || v.vis.t == 0) fl |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; // пустой остров не мешает шторке
         if (w == v.lastW && h == v.lastH && fl == lp.flags && lp.x == v.lastX) return;
         lp.width = v.lastW = w; lp.height = v.lastH = h; v.lastX = lp.x; lp.flags = fl;
         wm.updateViewLayout(v, lp); v.invalidate();
@@ -114,25 +140,27 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         PendingIntent pi = a.open != null ? a.open : a.mc != null ? a.mc.getSessionActivity() : null;
         try {
             if (pi != null) {
-                ActivityOptions o = ActivityOptions.makeBasic();
-                if (Build.VERSION.SDK_INT >= 34) o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-                pi.send(this, 0, null, null, null, null, o.toBundle());
+                pi.send(this, 0, null, null, null, null, launch());
             } else if (a.mc != null) { Intent i = getPackageManager().getLaunchIntentForPackage(a.mc.getPackageName()); if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         } catch (Exception ignored) {}
         if (a.type == Act.NOTIF) { Hub.flash = null; update(); }
     }
     @Override public void nextAct() {
-        List<Act> l = acts(); if (l.size() < 2 || v.cur == null) return;
+        if (v.cur == null) return;
+        if (v.cur == Hub.flash) { Hub.flash = null; update(); return; }
+        List<Act> l = acts();
+        if (l.size() < 2) { Hub.hidden.add(v.cur.key); update(); return; } // одно событие: спрятать, нажатие на остров вернёт
         int i = 0; for (int k = 0; k < l.size(); k++) if (l.get(k).key.equals(v.cur.key)) i = k;
-        if (v.cur == Hub.flash) Hub.flash = null;
         chosen = l.get((i + 1) % l.size()).key; update();
     }
+    @Override public void select(String k) { Hub.flash = null; chosen = k; update(); }
+    @Override public void restore() { Hub.hidden.clear(); update(); }
     @Override public void shade() { performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS); }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
         Hub.island = null; ui.removeCallbacksAndMessages(null);
-        if (v != null) { unregisterReceiver(rx); sp.unregisterOnSharedPreferenceChangeListener(this); wm.removeView(v); v = null; }
+        if (v != null) { sys.stop(); Hub.system.clear(); unregisterReceiver(rx); sp.unregisterOnSharedPreferenceChangeListener(this); wm.removeView(v); v = null; }
         super.onDestroy();
     }
 }
