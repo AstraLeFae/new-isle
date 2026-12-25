@@ -17,7 +17,7 @@ final class IslandView extends View {
     final Typeface bold = Typeface.create(Typeface.DEFAULT, 700, false), med = Typeface.create(Typeface.DEFAULT, 500, false);
 
     // настройки, в пикселях
-    float cy, ch, cwBase, cam, expW; boolean idle = true, awake = true;
+    float cy, ch, cwBase, idleW, cam, expW; boolean idle = true, awake = true;
 
     final Spring e = new Spring(0, 260, .74f, .001f);      // раскрытие
     final Spring w, h;                                     // ширина свёрнутой, высота раскрытой
@@ -62,7 +62,7 @@ final class IslandView extends View {
             pp.t = cur.playing ? 1 : 0; eq.t = cur.type == Act.MEDIA && cur.playing ? 1 : 0;
             h.t = expH(cur); if (e.x == 0 && !want) h.snap(h.t);
         }
-        w.t = cur == null ? Math.max(ch * 1.75f, cam + dp(24)) : cwBase;
+        w.t = cur == null ? Math.min(idleW, cwBase) : cwBase;
         e.t = want && cur != null ? 1 : 0;
         vis.t = (cur != null || idle) && awake ? 1 : 0;
         host.layoutNeeded();

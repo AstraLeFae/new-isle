@@ -43,7 +43,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         boolean has = cut != null && !cut.isEmpty();
         v.cam = has ? cut.width() : 24 * d;
         v.cy = (has ? cut.bottom * .58f : 22 * d) + sp.getInt("y", 0) * d / 2;
-        v.ch = sp.getInt("h", 32) * d; v.cwBase = Math.min(140, sp.getInt("w", 116)) * d;
+        v.ch = sp.getInt("h", 34) * d; v.idleW = sp.getInt("iw", 92) * d; v.cwBase = Math.min(140, sp.getInt("w", 122)) * d;
         v.expW = Math.min(Math.min(b.width(), b.height()) - 8 * d, 420 * d); v.idle = sp.getBoolean("idle", true);
         lp.x = Math.round((has ? cut.exactCenterX() - b.width() / 2f : 0) + sp.getInt("x", 0) * d / 2);
     }

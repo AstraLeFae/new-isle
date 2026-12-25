@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
         c = card("Проверка"); TextView demo = link(c, () -> { if (Hub.island != null) Hub.island.demo(); else Toast.makeText(this, "Сначала включите специальные возможности", Toast.LENGTH_LONG).show(); });
         demo.setText("▶  Показать все анимации");
         c = card("Размер и положение");
-        slide(c, "Ширина", "w", 90, 140, 116); slide(c, "Высота", "h", 24, 44, 32); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
+        slide(c, "Ширина с событием", "w", 90, 140, 122); slide(c, "Ширина в покое", "iw", 50, 140, 92); slide(c, "Высота", "h", 24, 44, 34); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
         c = card("Что показывать");
         sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Сразу раскрывать уведомления", "peek", false); sw(c, "Зарядка", "charge");
         c = card("Now Bar от Samsung"); nowBar(c);
