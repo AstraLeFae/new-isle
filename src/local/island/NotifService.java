@@ -113,7 +113,7 @@ public class NotifService extends NotificationListenerService {
         a.chrono = chrono; a.down = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN); a.when = n.when; a.max = max; a.prog = prog; a.indet = ind;
         if (chip.isEmpty() && max > 0 && !ind) a.chip = Math.round(100f * prog / max) + "%";
         if (n.actions != null) for (Notification.Action t : n.actions) if (t.actionIntent != null && t.getRemoteInputs() == null && a.actions.size() < 3) a.actions.add(t);
-        if (live) Hub.ongoing.put(a.key, a); else Hub.flash(a, 4500);
+        if (live) Hub.ongoing.put(a.key, a); else { Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
     }
     final Set<String> seen = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>() { @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 200; } });
     String label(String pkg) { try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { return ""; } }

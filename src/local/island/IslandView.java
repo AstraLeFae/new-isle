@@ -37,7 +37,7 @@ final class IslandView extends View {
 
     IslandView(Context c, Host host) {
         super(c); this.host = host; d = getResources().getDisplayMetrics().density;
-        w = new Spring(60 * d, 280, .7f, .3f); h = new Spring(120 * d, 260, .8f, .3f);
+        w = new Spring(60 * d, 280, .86f, .3f); h = new Spring(120 * d, 260, .8f, .3f);
     }
     float dp(float v) { return v * d; }
     static float lerp(float a, float b, float t) { return a + (b - a) * t; }
@@ -62,7 +62,7 @@ final class IslandView extends View {
             pp.t = cur.playing ? 1 : 0; eq.t = cur.type == Act.MEDIA && cur.playing ? 1 : 0;
             h.t = expH(cur); if (e.x == 0 && !want) h.snap(h.t);
         }
-        w.t = cur == null ? Math.max(ch * 1.75f, cam + dp(24)) : cur.type == Act.NOTIF ? Math.min(expW, Math.max(cwBase, dp(270))) : cwBase;
+        w.t = cur == null ? Math.max(ch * 1.75f, cam + dp(24)) : cwBase;
         e.t = want && cur != null ? 1 : 0;
         vis.t = (cur != null || idle) && awake ? 1 : 0;
         host.layoutNeeded();
@@ -108,7 +108,7 @@ final class IslandView extends View {
 
     void paint(Canvas c) {
         float cx = getWidth() / 2f, ee = e.x, E = sat(ee), top = top();
-        float W = lerp(w.x, expW, ee), H = lerp(ch, h.x, ee), R = Math.min(H / 2, lerp(ch / 2, dp(38), E));
+        float W = Math.min(lerp(w.x, expW, ee), expW * 1.012f), H = lerp(ch, h.x, ee), R = Math.min(H / 2, lerp(ch / 2, dp(38), E));
         float sc = press.x;
         c.save();
         c.scale(sc * vis.x, sc * vis.x, cx, cy);
@@ -122,8 +122,9 @@ final class IslandView extends View {
                 c.drawRoundRect(r, R, R, p);
             }
         }
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); c.drawRoundRect(r, R, R, p);
-        clip.rewind(); clip.addRoundRect(r, R, R, Path.Direction.CW);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); // сверху углы острее, чтобы карточка целиком закрывала часы и батарею
+        float Rt = Math.min(R, lerp(R, dp(22), E));
+        clip.rewind(); clip.addRoundRect(r, new float[]{Rt, Rt, Rt, Rt, R, R, R, R}, Path.Direction.CW); c.drawPath(clip, p);
         c.save(); c.clipPath(clip);
         if (E > .01f && cur != null) {   // мягкий цветной отсвет от обложки
             p.setShader(new RadialGradient(r.left + W * .2f, r.bottom, Math.max(1, W * .8f), alpha(col, .30f * E), alpha(col, 0), Shader.TileMode.CLAMP));
@@ -133,7 +134,7 @@ final class IslandView extends View {
         if (prev != null && m < 1) layer(c, prev, 1 - smooth(m * 2), 1 - .15f * m, W, H, cx, false);
         if (cur != null) layer(c, cur, smooth(prev == null ? m : m * 1.6f - .6f), lerp(.8f, 1, m), W, H, cx, true);
         c.restore();
-        if (E > .01f) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(.8f)); p.setColor(alpha(0xFFFFFFFF, .13f * E)); c.drawRoundRect(r, R, R, p); p.setStyle(Paint.Style.FILL); }
+        if (E > .01f) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(.8f)); p.setColor(alpha(0xFFFFFFFF, .13f * E)); c.drawPath(clip, p); p.setStyle(Paint.Style.FILL); }
         c.restore();
     }
     static int alpha(int c, float a) { return (c & 0xFFFFFF) | (int) (sat(a) * 255) << 24; }
@@ -159,8 +160,7 @@ final class IslandView extends View {
             float right = Rr - ch * .32f, room = W / 2 - cam / 2 - ch * .32f - dp(3);
             if (a.type == Act.CHARGE) text(c, a.chip, right, T + ch / 2, 13, bold, alpha(a.color, col), Paint.Align.RIGHT, room, true);
             else if (a.type == Act.NOTIF) {
-                text(c, a.app, L + ch + dp(3), T + ch / 2, 12, med, alpha(0xFFB8BCC8, col), Paint.Align.LEFT, W / 2 - cam / 2 - ch - dp(5), true);
-                text(c, a.title, right, T + ch / 2, 12.5f, bold, alpha(0xFFFFFFFF, col), Paint.Align.RIGHT, room, true);
+                float k = live ? lerp(.3f, 1, mix.x) : 1; bubble(c, Rr - ch * .54f, T + ch / 2, ch * .5f * k, alpha(a.color, col));
             } else if (a.type == Act.ONGOING) {
                 String t = a.chrono ? a.chronoText() : a.chip;
                 if (!t.isEmpty()) text(c, t, right, T + ch / 2, 12.5f, bold, alpha(a.color, col), Paint.Align.RIGHT, room, true);
@@ -269,6 +269,12 @@ final class IslandView extends View {
         for (float x = x0; x < xs; x += dp(1.5f)) path.lineTo(x, y + amp * (float) Math.sin((x - x0) / len - t) * sat((xs - x) / dp(10)));
         path.lineTo(xs, y); p.setColor(alpha(color, al)); c.drawPath(path, p);
         p.setStyle(Paint.Style.FILL); c.drawCircle(xs, y, dp(live && seek >= 0 ? 8 : 5.5f), p);
+    }
+    /** Значок сообщения: облачко с тремя точками. */
+    void bubble(Canvas c, float x, float y, float s, int color) {
+        p.setColor(color); q.set(x - s * .5f, y - s * .42f, x + s * .5f, y + s * .3f); c.drawRoundRect(q, s * .26f, s * .26f, p);
+        path.rewind(); path.moveTo(x - s * .28f, y + s * .2f); path.lineTo(x - s * .28f, y + s * .52f); path.lineTo(x + s * .06f, y + s * .28f); path.close(); c.drawPath(path, p);
+        p.setColor(0xFF000000); for (int i = -1; i < 2; i++) c.drawCircle(x + i * s * .22f, y - s * .06f, s * .065f, p);
     }
     void bolt(Canvas c, float x, float y, float s, int color) {
         float t = (SystemClock.uptimeMillis() - chargeAt) / 1000f, k = 1 + .1f * (float) Math.sin(t * 5);

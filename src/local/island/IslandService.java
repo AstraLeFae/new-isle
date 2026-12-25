@@ -43,8 +43,8 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         boolean has = cut != null && !cut.isEmpty();
         v.cam = has ? cut.width() : 24 * d;
         v.cy = (has ? cut.bottom * .58f : 22 * d) + sp.getInt("y", 0) * d / 2;
-        v.ch = sp.getInt("h", 32) * d; v.cwBase = sp.getInt("w", 124) * d;
-        v.expW = Math.min(Math.min(b.width(), b.height()) - 20 * d, 400 * d); v.idle = sp.getBoolean("idle", true);
+        v.ch = sp.getInt("h", 32) * d; v.cwBase = Math.min(140, sp.getInt("w", 116)) * d;
+        v.expW = Math.min(Math.min(b.width(), b.height()) - 8 * d, 420 * d); v.idle = sp.getBoolean("idle", true);
         lp.x = Math.round((has ? cut.exactCenterX() - b.width() / 2f : 0) + sp.getInt("x", 0) * d / 2);
     }
     @Override public void onSharedPreferenceChanged(SharedPreferences s, String k) { config(); update(); }
@@ -78,18 +78,24 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         v.awake = !land && getSystemService(PowerManager.class).isInteractive();
         v.setAct(a);
     }
+    /** Сразу раскрыть уведомление и свернуть через 4,5 секунды. */
+    void peek(Act a) {
+        if (v == null || v.cur != a || v.want) return;
+        v.expand(true); v.ui.removeCallbacks(v.autoClose); v.ui.postDelayed(v.autoClose, 4500);
+    }
     void charge() {
         if (!on("charge")) return;
         int pct = getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         Act a = new Act("charge", Act.CHARGE); a.chip = pct + "%"; a.color = pct < 20 ? 0xFFFFB454 : 0xFF5BE584; Hub.flash(a, 4500);
     }
+    Bitmap own() { return Hub.notif == null ? null : Hub.notif.icon(getPackageName()); }
     /** Показ возможностей без настоящих уведомлений. */
     void demo() {
         charge();
-        ui.postDelayed(() -> { Act a = new Act("demo", Act.NOTIF); a.app = "Остров"; a.title = "Привет!"; a.text = "Так выглядит уведомление"; a.color = 0xFF9D8CFF; Hub.flash(a, 5000); }, 5000);
+        ui.postDelayed(() -> { Act a = new Act("demo", Act.NOTIF); a.app = "Остров"; a.title = "Привет!"; a.text = "Так выглядит уведомление"; a.color = 0xFF9D8CFF; a.icon = own(); Hub.flash(a, 5000); }, 5000);
         ui.postDelayed(() -> { if (v != null) v.expand(true); }, 7000);
         ui.postDelayed(() -> { if (v != null) v.expand(false); }, 10000);
-        ui.postDelayed(() -> { Act a = new Act("demo2", Act.ONGOING); a.app = "Таймер"; a.title = "Чай"; a.chrono = a.down = true; a.when = System.currentTimeMillis() + 90000; a.max = 100; a.prog = 40; a.color = 0xFFFFB454; Hub.ongoing.put("demo2", a); chosen = "demo2"; update(); }, 11000);
+        ui.postDelayed(() -> { Act a = new Act("demo2", Act.ONGOING); a.app = "Таймер"; a.title = "Чай"; a.chrono = a.down = true; a.when = System.currentTimeMillis() + 90000; a.max = 100; a.prog = 40; a.color = 0xFFFFB454; a.icon = own(); Hub.ongoing.put("demo2", a); chosen = "demo2"; update(); }, 11000);
         ui.postDelayed(() -> { if (v != null) v.expand(true); }, 13000);
         ui.postDelayed(() -> { if (v != null) v.expand(false); Hub.ongoing.remove("demo2"); update(); }, 17000);
     }

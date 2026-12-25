@@ -26,9 +26,9 @@ public class MainActivity extends Activity {
         c = card("Проверка"); TextView demo = link(c, () -> { if (Hub.island != null) Hub.island.demo(); else Toast.makeText(this, "Сначала включите специальные возможности", Toast.LENGTH_LONG).show(); });
         demo.setText("▶  Показать все анимации");
         c = card("Размер и положение");
-        slide(c, "Ширина", "w", 90, 200, 124); slide(c, "Высота", "h", 24, 44, 32); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
+        slide(c, "Ширина", "w", 90, 140, 116); slide(c, "Высота", "h", 24, 44, 32); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
         c = card("Что показывать");
-        sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Зарядка", "charge");
+        sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Сразу раскрывать уведомления", "peek", false); sw(c, "Зарядка", "charge");
         c = card("Жесты"); text(c, "Нажатие: раскрыть\nДолгое нажатие: открыть приложение\nВлево или вправо: следующее событие\nВверх: свернуть\nВниз: шторка уведомлений", 14, 0xFFB8BCC8, false);
     }
     @Override protected void onResume() {
@@ -57,8 +57,9 @@ public class MainActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b) {} public void onStopTrackingTouch(SeekBar b) {} });
         l.addView(s, new LinearLayout.LayoutParams(-1, px(40)));
     }
-    void sw(LinearLayout l, String name, String k) {
-        Switch s = new Switch(this); s.setText(name); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean(k, true));
+    void sw(LinearLayout l, String name, String k) { sw(l, name, k, true); }
+    void sw(LinearLayout l, String name, String k, boolean def) {
+        Switch s = new Switch(this); s.setText(name); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean(k, def));
         s.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean(k, on).apply()); l.addView(s, new LinearLayout.LayoutParams(-1, -2));
     }
 }
