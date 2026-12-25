@@ -15,7 +15,7 @@ final class Act {
     final String key; final int type;
     String app = "", title = "", text = "", chip = "";
     Bitmap icon; int color = 0xFF7CF5C4;
-    boolean chrono, down, call; long when;          // таймер или секундомер
+    boolean chrono, down, call; long total, when;          // таймер или секундомер
     int prog, max; boolean indet;                   // прогресс
     long until;                                     // для временных событий
     PendingIntent open; List<Btn> btns = new ArrayList<>();
@@ -25,6 +25,11 @@ final class Act {
     long position() {
         long p = playing ? pos + (long) ((android.os.SystemClock.elapsedRealtime() - posAt) * speed) : pos;
         return Math.max(0, dur > 0 ? Math.min(p, dur) : p);
+    }
+    /** Доля для кольца: ход загрузки или остаток таймера; меньше нуля, если показывать нечего. */
+    float part() {
+        if (max > 0) return prog / (float) max;
+        return chrono && down && total > 0 ? Math.max(0, when - System.currentTimeMillis()) / (float) total : -1;
     }
     String chronoText() {
         long now = System.currentTimeMillis();

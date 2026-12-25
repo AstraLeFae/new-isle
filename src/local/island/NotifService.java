@@ -78,7 +78,7 @@ public class NotifService extends NotificationListenerService {
     // ---------- уведомления ----------
     @Override public void onNotificationPosted(StatusBarNotification s, RankingMap m) { handle(s, m); Hub.changed(); }
     @Override public void onNotificationRemoved(StatusBarNotification s) {
-        Hub.ongoing.remove(s.getKey());
+        Hub.ongoing.remove(s.getKey()); totals.remove(s.getKey());
         if (Hub.flash != null && Hub.flash.key.equals(s.getKey())) Hub.flash = null;
         Hub.changed();
     }
@@ -110,6 +110,7 @@ public class NotifService extends NotificationListenerService {
         a.app = label(pkg); a.title = str(x.getCharSequence(Notification.EXTRA_TITLE)); a.text = str(x.getCharSequence(Notification.EXTRA_TEXT));
         if (samsung) {
             String t1 = str(x.getCharSequence("android.ongoingActivityNoti.nowbarPrimaryInfo")), t2 = str(x.getCharSequence("android.ongoingActivityNoti.nowbarSecondaryInfo"));
+            if (t2.isEmpty()) t2 = str(x.getCharSequence("android.ongoingActivityNoti.secondaryInfo"));
             if (a.title.isEmpty()) a.title = t1; if (a.text.isEmpty()) a.text = t2;
         }
         if (a.title.isEmpty()) { a.title = a.text.isEmpty() ? a.app : a.text; a.text = ""; }
@@ -118,9 +119,30 @@ public class NotifService extends NotificationListenerService {
         // входящий звонок или сработавший будильник сразу раскрываем
         boolean urgent = live && s.isOngoing() && (a.call && x.getInt("android.callType") == 1 || Notification.CATEGORY_ALARM.equals(n.category) && n.fullScreenIntent != null);
         a.chrono = chrono; a.down = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN); a.when = n.when; a.max = max; a.prog = prog; a.indet = ind;
+        if (samsung && !chrono) samsungClock(a, n, x);
         if (chip.isEmpty() && max > 0 && !ind) a.chip = Math.round(100f * prog / max) + "%";
         if (n.actions != null) for (Notification.Action t : n.actions) if (t.actionIntent != null && t.getRemoteInputs() == null && a.btns.size() < 3) a.btns.add(btn(t, a));
         if (live) { boolean first = !Hub.ongoing.containsKey(a.key); Hub.ongoing.put(a.key, a); if (first && urgent && Hub.island != null) Hub.island.urgent(a); } else { Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
+    }
+    final Map<String, Long> totals = new HashMap<>();
+    /** Часы Samsung кладут время в свой блок RemoteViews: достаём из него Chronometer. */
+    void samsungClock(Act a, Notification n, Bundle x) {
+        try {
+            android.widget.RemoteViews rv = x.getParcelable("android.ongoingActivityNoti.chronometerRemoteView", android.widget.RemoteViews.class);
+            if (rv == null) return;
+            android.widget.Chronometer c = find(rv.apply(this, new android.widget.FrameLayout(this))); if (c == null) return;
+            long left = c.getBase() - SystemClock.elapsedRealtime(); a.down = c.isCountDown() || left > 0;
+            boolean paused = false;
+            if (n.actions != null) for (Notification.Action t : n.actions) { String l = str(t.title).toLowerCase(Locale.ROOT); for (String w : new String[]{"возобнов", "продолж", "resume", "continue"}) paused |= l.contains(w); }
+            if (paused) { a.chip = Act.time(Math.abs(left)); if (a.text.isEmpty()) a.text = "Пауза"; }
+            else { a.chrono = true; a.when = System.currentTimeMillis() + left; if (a.down) { a.total = Math.max(left, totals.getOrDefault(a.key, 0L)); totals.put(a.key, a.total); } }
+            int col = x.getInt("android.ongoingActivityNoti.chipBgColor"); if (col != 0) { float[] h = new float[3]; Color.colorToHSV(col, h); h[2] = Math.max(h[2], .95f); a.color = Color.HSVToColor(h); }
+        } catch (Exception e) { android.util.Log.w("Island", "Часы: " + e); }
+    }
+    static android.widget.Chronometer find(android.view.View v) {
+        if (v instanceof android.widget.Chronometer) return (android.widget.Chronometer) v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) { android.widget.Chronometer c = find(((android.view.ViewGroup) v).getChildAt(i)); if (c != null) return c; }
+        return null;
     }
     static Act.Btn btn(Notification.Action t, Act a) {
         String s = str(t.title), l = s.toLowerCase(Locale.ROOT); int c = a.color;

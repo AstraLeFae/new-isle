@@ -105,7 +105,7 @@ final class IslandView extends View {
                 ui.removeCallbacks(tick);
                 boolean live = cur.type == Act.CHARGE || cur.glyph > 0 && SystemClock.uptimeMillis() - chargeAt < 1800 || cur.type == Act.MEDIA && cur.playing || cur.indet && e.x > 0;
                 if (live) { last = now; postInvalidateDelayed(e.x > 0 || cur.glyph > 0 ? 16 : 33); }
-                else if (cur.chrono) ui.postDelayed(tick, 500);
+                else if (cur.chrono || second != null && second.chrono) ui.postDelayed(tick, 500);
             }
         }
         if (wasBig != big() || !move) post(host::layoutNeeded);
@@ -303,7 +303,7 @@ final class IslandView extends View {
         p.setColor(0xFF000000); c.drawCircle(bx, cy, br, p);
         float n = ch * .36f * (1 - sat(B / .9f)); if (n > 0) c.drawRect(edge - ch / 2, cy - n, bx, cy + n, p);
         float s = ch * .6f * sat(B);
-        if (a.max > 0) { ring(c, bx, cy, br - dp(3.5f), a.prog / (float) a.max, a.color, 1); s *= .72f; }
+        float part = a.part(); if (part >= 0) { ring(c, bx, cy, br - dp(3.5f), part, a.color, 1); s *= .72f; }
         if (a.glyph > 0) glyph(c, a.glyph, bx, cy, s * .85f, a.color, 9); else bmp(c, a.icon, bx, cy, s, s / 2, a.color);
         if (second != null) bubX = bx;
     }
