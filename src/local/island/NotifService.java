@@ -86,6 +86,11 @@ public class NotifService extends NotificationListenerService {
     void handle(StatusBarNotification s, RankingMap map) {
         Notification n = s.getNotification(); Bundle x = n.extras; String pkg = s.getPackageName();
         if (pkg.equals(getPackageName()) || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return;
+        boolean ui = pkg.equals("com.android.systemui");
+        if (ui) { // музыку и фонарик остров показывает сам, копии от Samsung не нужны
+            String t = str(x.getCharSequence(Notification.EXTRA_TITLE)).toLowerCase(Locale.ROOT), ch = String.valueOf(n.getChannelId());
+            if (ch.startsWith("MediaOngoing") || t.contains("фонар") || t.contains("flashlight")) return;
+        }
         int max = x.getInt(Notification.EXTRA_PROGRESS_MAX), prog = x.getInt(Notification.EXTRA_PROGRESS); boolean ind = x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
         boolean chrono = x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && n.when > 0;
         String chip = str(x.getCharSequence("android.shortCriticalText")); if (chip.isEmpty()) chip = str(x.getCharSequence("android.ongoingActivityNoti.chipExpandedText"));
@@ -108,7 +113,7 @@ public class NotifService extends NotificationListenerService {
             if (a.title.isEmpty()) a.title = t1; if (a.text.isEmpty()) a.text = t2;
         }
         if (a.title.isEmpty()) { a.title = a.text.isEmpty() ? a.app : a.text; a.text = ""; }
-        a.icon = icon(pkg); a.color = Act.accent(a.icon); a.chip = chip; a.open = n.contentIntent;
+        a.icon = ui ? small(n) : icon(pkg); a.color = ui ? 0xFF9FC6FF : Act.accent(a.icon); a.chip = chip; a.open = n.contentIntent;
         a.call = Notification.CATEGORY_CALL.equals(n.category); if (a.call) a.color = Act.GREEN;
         // входящий звонок или сработавший будильник сразу раскрываем
         boolean urgent = live && s.isOngoing() && (a.call && x.getInt("android.callType") == 1 || Notification.CATEGORY_ALARM.equals(n.category) && n.fullScreenIntent != null);
@@ -125,6 +130,13 @@ public class NotifService extends NotificationListenerService {
     }
     final Set<String> seen = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>() { @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 200; } });
     String label(String pkg) { try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { return ""; } }
+    /** Значок самого уведомления: у системных событий он понятнее значка приложения. */
+    Bitmap small(Notification n) {
+        try {
+            Drawable dr = n.getSmallIcon().loadDrawable(this).mutate(); Bitmap b = Bitmap.createBitmap(168, 168, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(b);
+            c.drawColor(0xFF26324A); dr.setTint(0xFFFFFFFF); dr.setBounds(38, 38, 130, 130); dr.draw(c); return b;
+        } catch (Exception e) { return icon("com.android.systemui"); }
+    }
     Bitmap icon(String pkg) {
         Bitmap b = icons.get(pkg); if (b != null) return b;
         try {

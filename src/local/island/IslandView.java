@@ -65,7 +65,7 @@ final class IslandView extends View {
             pp.t = cur.playing ? 1 : 0; eq.t = cur.type == Act.MEDIA && cur.playing ? 1 : 0;
             h.t = expH(cur); if (e.x == 0 && !want) h.snap(h.t);
         }
-        w.t = cur == null ? Math.min(idleW, cwBase) : cwBase;
+        w.t = cur == null ? Math.min(idleW, cwBase) : second != null ? Math.max(dp(90), cwBase - dp(8)) : cwBase; // с пузырьком чуть уже
         e.t = want && cur != null ? 1 : 0;
         vis.t = (cur != null || idle || !Hub.hidden.isEmpty()) && awake ? 1 : 0;
         bub.t = second != null && !want && awake ? 1 : 0;
@@ -299,7 +299,7 @@ final class IslandView extends View {
     void paintBubble(Canvas c, float cx, float W, float E) {
         float B = bub.x * (1 - sat(E * 4)); Act a = second != null ? second : bubAct; bubX = 0;
         if (B < .02f || a == null) return;
-        float edge = cx + W / 2, br = ch / 2 * lerp(.6f, 1, sat(B)), bx = lerp(edge - ch / 2, edge + dp(6) + ch / 2, B);
+        float edge = cx + W / 2, br = ch * .45f * lerp(.6f, 1, sat(B)), bx = lerp(edge - ch / 2, edge + dp(4) + ch * .45f, B);
         p.setColor(0xFF000000); c.drawCircle(bx, cy, br, p);
         float n = ch * .36f * (1 - sat(B / .9f)); if (n > 0) c.drawRect(edge - ch / 2, cy - n, bx, cy + n, p);
         float s = ch * .6f * sat(B);
