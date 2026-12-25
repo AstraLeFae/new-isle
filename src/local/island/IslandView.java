@@ -29,6 +29,8 @@ final class IslandView extends View {
     final Spring btn = new Spring(1, 520, .5f, .002f); int btnId = -1;
     final Spring eq = new Spring(0, 90, 1f, .003f);        // громкость эквалайзера
     final Spring bub = new Spring(0, 230, .7f, .003f);     // второй пузырёк
+    final Spring lk = new Spring(0, 240, .72f, .002f);     // капля с замком на экране блокировки
+    int lock; long lockAt;                                 // 0 нет, 1 закрыт, 2 открыт
     Act second, bubAct; float bubX;
     int lastW, lastH, lastX;
     Act cur, prev; Bitmap oldArt; float seek = -1; boolean want;
@@ -60,14 +62,21 @@ final class IslandView extends View {
         }
         cur = a; retarget(); kick();
     }
+    void setLock(int s, boolean anim) {
+        if (s == lock) return;
+        if (s > 0) lockAt = anim ? SystemClock.uptimeMillis() : 0;
+        lock = s; retarget(); kick();
+    }
+    float dropH() { return dp(64); }
     void retarget() {
+        lk.t = lock > 0 && awake ? 1 : 0;
         if (cur != null) {
             pp.t = cur.playing ? 1 : 0; eq.t = cur.type == Act.MEDIA && cur.playing ? 1 : 0;
             h.t = expH(cur); if (e.x == 0 && !want) h.snap(h.t);
         }
         w.t = cur == null ? Math.min(idleW, cwBase) : second != null ? Math.max(dp(90), cwBase - dp(8)) : cwBase; // с пузырьком чуть уже
         e.t = want && cur != null ? 1 : 0;
-        vis.t = (cur != null || idle || !Hub.hidden.isEmpty()) && awake ? 1 : 0;
+        vis.t = (cur != null || idle || lock > 0 || !Hub.hidden.isEmpty()) && awake ? 1 : 0;
         bub.t = second != null && !want && awake ? 1 : 0;
         host.layoutNeeded();
     }
@@ -94,13 +103,14 @@ final class IslandView extends View {
     @Override protected void onDraw(Canvas c) {
         long now = System.nanoTime(); float dt = last == 0 ? .008f : Math.min(.032f, (now - last) / 1e9f); last = now;
         boolean wasBig = big(), move = false;
-        for (Spring s : new Spring[]{e, w, h, vis, mix, press, pp, art, btn, eq, bub}) move |= s.step(dt);
+        for (Spring s : new Spring[]{e, w, h, vis, mix, press, pp, art, btn, eq, bub, lk}) move |= s.step(dt);
         hits.clear();
         if (vis.x > .02f) paint(c);
         if (move) postInvalidateOnAnimation();
         else {
             last = 0; prev = null; oldArt = null; if (bub.x == 0) bubAct = null;
             if (vis.x == 0) { post(() -> { if (vis.x == 0 && vis.t == 0) setVisibility(GONE); }); }
+            else if (awake && lock == 2 && SystemClock.uptimeMillis() - lockAt < 1200) { last = now; postInvalidateOnAnimation(); }
             else if (awake && cur != null) {
                 ui.removeCallbacks(tick);
                 boolean live = cur.type == Act.CHARGE || cur.glyph > 0 && SystemClock.uptimeMillis() - chargeAt < 1800 || cur.type == Act.MEDIA && cur.playing || cur.indet && e.x > 0;
@@ -113,7 +123,10 @@ final class IslandView extends View {
 
     void paint(Canvas c) {
         float cx = getWidth() / 2f, ee = e.x, E = sat(ee), top = top();
-        float W = Math.min(lerp(w.x, expW, ee), expW * 1.012f), H = lerp(ch, h.x, ee), R = Math.min(H / 2, lerp(ch / 2, dp(38), E));
+        float W = Math.min(lerp(w.x, expW, ee), expW * 1.012f), H = lerp(ch, h.x, ee), R;
+        float K = lk.x * (1 - sat(E * 2)); // капля с замком
+        if (K > 0) { H = lerp(H, Math.max(H, dropH()), K); if (cur == null) W = lerp(W, dp(84), sat(K)); }
+        R = Math.min(H / 2, lerp(lerp(ch / 2, dp(27), sat(K)), dp(38), E));
         float sc = press.x;
         c.save();
         c.scale(sc * vis.x, sc * vis.x, cx, cy);
@@ -139,6 +152,10 @@ final class IslandView extends View {
         float m = sat(mix.x);
         if (prev != null && m < 1) layer(c, prev, 1 - smooth(m * 2), 1 - .15f * m, W, H, cx, false);
         if (cur != null) layer(c, cur, smooth(prev == null ? m : m * 1.6f - .6f), lerp(.8f, 1, m), W, H, cx, true);
+        if (K > .02f) {
+            float t = lock == 1 || lockAt == 0 ? (lock == 1 ? 0 : 9) : (SystemClock.uptimeMillis() - lockAt) / 1000f + .2f, z = 1 + .16f * (float) Math.sin(Math.min(t, 1) * Math.PI) * (lock == 2 ? 1 : 0);
+            glyph(c, Act.LOCK, cx, r.bottom - dp(15.5f), dp(20) * z * sat(K), alpha(0xFFFFFFFF, K), t);
+        }
         if ((mic || cams) && E < .5f) { // камера или микрофон заняты: точка у объектива
             p.setColor(alpha(cams ? Act.GREEN : Act.AMBER, 1 - E * 2)); c.drawCircle(cx - cam / 2 - dp(6), cy, dp(2.6f), p);
         }

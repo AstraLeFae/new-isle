@@ -72,7 +72,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     void update() {
         if (v == null) return;
         ui.removeCallbacks(later);
-        if (!on("master")) { Hub.flash = null; v.want = false; v.awake = false; v.setAct(null, null); return; } // обычный Android
+        if (!on("master")) { Hub.flash = null; v.want = false; v.awake = false; v.lock = 0; v.setAct(null, null); return; } // обычный Android
         List<Act> l = acts(); Act a = l.isEmpty() ? null : l.get(0);
         if (a != null && a != Hub.flash) for (Act b : l) if (b.key.equals(chosen)) a = b;
         // раскрытое событие не подменяем, пока человек с ним работает
@@ -80,7 +80,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         v.awake = !land && getSystemService(PowerManager.class).isInteractive();
         Act sec = null; if (on("bubble")) for (Act b : l) if (b != a && b != Hub.flash) { sec = b; break; }
-        v.setAct(a, sec);
+        v.setAct(a, sec); lockPoll.run();
     }
     void info(int glyph, String title, String text, String chip, int color, long ms, Act.Btn... b) {
         Act a = new Act("i" + ++infoN, Act.INFO); a.glyph = glyph; a.app = "Телефон"; a.title = title; a.text = text; a.chip = chip; a.color = color; a.btns.addAll(Arrays.asList(b)); Hub.flash(a, ms);
@@ -92,6 +92,17 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         ActivityOptions o = ActivityOptions.makeBasic();
         if (Build.VERSION.SDK_INT >= 34) o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
         return o.toBundle();
+    }
+    /** Экран блокировки: лицо узнано раньше, чем экран открыт, и сообщения об этом система не шлёт, поэтому сверяемся сами. */
+    boolean lockDemo; final Runnable lockPoll = this::pollLock, lockEnd = () -> { if (v != null) v.setLock(0, false); };
+    void pollLock() {
+        ui.removeCallbacks(lockPoll); if (v == null || lockDemo) return;
+        KeyguardManager k = getSystemService(KeyguardManager.class);
+        if (!v.awake || !on("unlock") || !k.isDeviceSecure()) { v.setLock(0, false); return; }
+        if (k.isKeyguardLocked()) {
+            ui.removeCallbacks(lockEnd); int s = k.isDeviceLocked() ? 1 : 2; v.setLock(s, v.lock == 1); ui.postDelayed(lockPoll, 200);
+        } else if (v.lock == 1) { v.setLock(2, true); ui.postDelayed(lockEnd, 900); }
+        else if (v.lock == 2 && SystemClock.uptimeMillis() - v.lockAt > 900) v.setLock(0, false);
     }
     /** Сразу раскрыть уведомление и свернуть через 4,5 секунды. */
     void peek(Act a) {
@@ -109,7 +120,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     /** Показ возможностей без настоящих уведомлений. */
     void demo() {
         long t = 0;
-        at(t, () -> info(Act.LOCK, "Разблокировано", "", "", Act.WHITE, 1700));
+        at(t, () -> { lockDemo = true; v.setLock(1, false); }); at(t + 900, () -> v.setLock(2, true)); at(t + 1900, () -> { v.setLock(0, false); lockDemo = false; });
         at(t += 2000, () -> info(Act.MUTE, "Без звука", "", "Тихо", Act.RED, 2200));
         at(t += 2500, () -> info(Act.PHONES, "Наушники", "Подключены", "✓", Act.GREEN, 2200));
         at(t += 2500, this::charge);
@@ -129,7 +140,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     @Override public void layoutNeeded() {
         if (v == null || !v.isAttachedToWindow()) return;
         boolean big = v.big(); float d = v.d, top = v.top();
-        int w = Math.round(big ? v.expW * 1.06f : v.collapsedW()), h = Math.round(big ? top + Math.max(v.h.x, v.h.t) * 1.1f + 8 * d : top + v.ch * 1.1f + 6 * d);
+        int w = Math.round(big ? v.expW * 1.06f : v.collapsedW()), h = Math.round(big ? top + Math.max(v.h.x, v.h.t) * 1.1f + 8 * d : top + (v.lock > 0 || v.lk.x > 0 ? v.dropH() : v.ch) * 1.1f + 6 * d);
         int fl = lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (v.cur == null && Hub.hidden.isEmpty() || v.vis.t == 0) fl |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; // пустой остров не мешает шторке
         if (w == v.lastW && h == v.lastH && fl == lp.flags && lp.x == v.lastX) return;

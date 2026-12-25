@@ -68,7 +68,8 @@ final class Sys {
                 return true;
             }
             case Intent.ACTION_POWER_CONNECTED: ui.postDelayed(s::charge, 600); return true;
-            case Intent.ACTION_USER_PRESENT: if (s.on("unlock")) { s.info(Act.LOCK, "Разблокировано", "", "", Act.WHITE, 1500); return true; } return false;
+            case Intent.ACTION_USER_PRESENT: if (s.v != null && s.v.lock > 0) return false; // замок уже показан на экране блокировки
+                if (s.on("unlock")) { s.info(Act.LOCK, "Разблокировано", "", "", Act.WHITE, 1500); return true; } return false;
             case NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED: {
                 if (initial || !on) return true; dndAt = SystemClock.uptimeMillis();
                 boolean d = s.getSystemService(NotificationManager.class).getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL;
