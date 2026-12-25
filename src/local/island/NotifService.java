@@ -1,0 +1,132 @@
+package local.island;
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.media.*;
+import android.media.session.*;
+import android.os.*;
+import android.service.notification.*;
+import java.util.*;
+
+/** Музыка и уведомления. Ничего не сохраняет и никуда не отправляет. */
+public class NotifService extends NotificationListenerService {
+    MediaSessionManager msm; final Map<MediaController, MediaController.Callback> cbs = new HashMap<>();
+    Bitmap rawArt, art; int artColor; final Map<String, Bitmap> icons = new HashMap<>();
+    final MediaSessionManager.OnActiveSessionsChangedListener sl = this::sessions;
+
+    @Override public void onListenerConnected() {
+        Hub.notif = this; msm = getSystemService(MediaSessionManager.class); ComponentName me = new ComponentName(this, NotifService.class);
+        try { msm.removeOnActiveSessionsChangedListener(sl); msm.addOnActiveSessionsChangedListener(sl, me); sessions(msm.getActiveSessions(me)); } catch (SecurityException ignored) {}
+        Hub.ongoing.clear();
+        try { for (StatusBarNotification s : getActiveNotifications()) handle(s, null); } catch (Exception ignored) {}
+        Hub.changed();
+    }
+    @Override public void onListenerDisconnected() { clear(); }
+    @Override public void onDestroy() { clear(); super.onDestroy(); }
+    void clear() {
+        if (msm != null) msm.removeOnActiveSessionsChangedListener(sl);
+        sessions(null); Hub.ongoing.clear(); Hub.notif = null; Hub.changed();
+    }
+
+    // ---------- музыка ----------
+    void sessions(List<MediaController> l) {
+        for (Map.Entry<MediaController, MediaController.Callback> x : cbs.entrySet()) x.getKey().unregisterCallback(x.getValue());
+        cbs.clear();
+        if (l != null) for (MediaController m : l) {
+            MediaController.Callback cb = new MediaController.Callback() {
+                @Override public void onPlaybackStateChanged(PlaybackState s) { media(); }
+                @Override public void onMetadataChanged(MediaMetadata d) { media(); }
+                @Override public void onSessionDestroyed() { media(); }
+            };
+            m.registerCallback(cb, new Handler(Looper.getMainLooper())); cbs.put(m, cb);
+        }
+        order = l == null ? new ArrayList<>() : l; media();
+    }
+    List<MediaController> order = new ArrayList<>();
+    static boolean playing(MediaController m) {
+        PlaybackState s = m.getPlaybackState();
+        return s != null && (s.getState() == PlaybackState.STATE_PLAYING || s.getState() == PlaybackState.STATE_BUFFERING);
+    }
+    static String str(CharSequence s) { return s == null ? "" : s.toString().replace('\n', ' ').trim(); }
+    void media() {
+        MediaController best = null;
+        for (MediaController m : order) if (m.getMetadata() != null && m.getPlaybackState() != null && (best == null || playing(m) && !playing(best))) best = m;
+        if (best == null) { Hub.media = null; Hub.changed(); return; }
+        MediaMetadata md = best.getMetadata(); PlaybackState s = best.getPlaybackState();
+        Act a = new Act("media", Act.MEDIA); a.mc = best; a.playing = playing(best);
+        a.title = str(md.getText(MediaMetadata.METADATA_KEY_TITLE)); if (a.title.isEmpty()) a.title = str(md.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+        a.text = str(md.getText(MediaMetadata.METADATA_KEY_ARTIST)); a.app = label(best.getPackageName());
+        a.dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION); a.pos = s.getPosition(); a.speed = s.getPlaybackSpeed();
+        a.posAt = s.getLastPositionUpdateTime() > 0 ? s.getLastPositionUpdateTime() : SystemClock.elapsedRealtime();
+        Bitmap b = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART); if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (b == null) { a.icon = icon(best.getPackageName()); a.color = Act.accent(a.icon); }
+        else {
+            if (rawArt == null || !(b == rawArt || b.sameAs(rawArt))) { rawArt = b; art = fit(b); artColor = Act.accent(art); }
+            a.icon = art; a.color = artColor;
+        }
+        boolean was = Hub.media != null && Hub.media.playing;
+        if (!a.playing && was) Hub.pausedAt = System.currentTimeMillis();
+        Hub.media = a.playing || !a.title.isEmpty() ? a : null; Hub.changed();
+    }
+    static Bitmap fit(Bitmap b) {
+        if (b.getConfig() == Bitmap.Config.HARDWARE) b = b.copy(Bitmap.Config.ARGB_8888, false);
+        float k = 256f / Math.max(1, Math.min(b.getWidth(), b.getHeight()));
+        return k >= 1 ? b : Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * k), Math.round(b.getHeight() * k), true);
+    }
+
+    // ---------- уведомления ----------
+    @Override public void onNotificationPosted(StatusBarNotification s, RankingMap m) { handle(s, m); Hub.changed(); }
+    @Override public void onNotificationRemoved(StatusBarNotification s) {
+        Hub.ongoing.remove(s.getKey());
+        if (Hub.flash != null && Hub.flash.key.equals(s.getKey())) Hub.flash = null;
+        Hub.changed();
+    }
+    static final Set<String> LIVE = new HashSet<>(Arrays.asList(Notification.CATEGORY_CALL, Notification.CATEGORY_NAVIGATION, Notification.CATEGORY_STOPWATCH, Notification.CATEGORY_WORKOUT, Notification.CATEGORY_PROGRESS));
+    void handle(StatusBarNotification s, RankingMap map) {
+        Notification n = s.getNotification(); Bundle x = n.extras; String pkg = s.getPackageName();
+        if (pkg.equals(getPackageName()) || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return;
+        int max = x.getInt(Notification.EXTRA_PROGRESS_MAX), prog = x.getInt(Notification.EXTRA_PROGRESS); boolean ind = x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
+        boolean chrono = x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && n.when > 0;
+        String chip = str(x.getCharSequence("android.shortCriticalText")); if (chip.isEmpty()) chip = str(x.getCharSequence("android.ongoingActivityNoti.chipExpandedText"));
+        boolean samsung = x.containsKey("android.ongoingActivityNoti.style"), promoted = x.getBoolean("android.requestPromotedOngoing");
+        boolean live = s.isOngoing() && (max > 0 || ind || chrono || samsung || promoted || LIVE.contains(n.category)) || max > 0 && prog < max;
+        if (!live) Hub.ongoing.remove(s.getKey());
+        boolean fresh = map != null && !s.isOngoing() && !live;
+        if (!live && !fresh) return;
+        if (fresh) {
+            Ranking k = new Ranking();
+            if (!Hub.prefs(this).getBoolean("notif", true) || !map.getRanking(s.getKey(), k)) return;
+            // уважаем «Не беспокоить», тихие уведомления и повторы без звука
+            if (!k.matchesInterruptionFilter() || k.getImportance() < NotificationManager.IMPORTANCE_DEFAULT || Notification.CATEGORY_TRANSPORT.equals(n.category)) return;
+            if ((n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && !seen.add(s.getKey())) return;
+        }
+        Act a = new Act(s.getKey(), live ? Act.ONGOING : Act.NOTIF);
+        a.app = label(pkg); a.title = str(x.getCharSequence(Notification.EXTRA_TITLE)); a.text = str(x.getCharSequence(Notification.EXTRA_TEXT));
+        if (samsung) {
+            String t1 = str(x.getCharSequence("android.ongoingActivityNoti.nowbarPrimaryInfo")), t2 = str(x.getCharSequence("android.ongoingActivityNoti.nowbarSecondaryInfo"));
+            if (a.title.isEmpty()) a.title = t1; if (a.text.isEmpty()) a.text = t2;
+        }
+        if (a.title.isEmpty()) { a.title = a.text.isEmpty() ? a.app : a.text; a.text = ""; }
+        a.icon = icon(pkg); a.color = Act.accent(a.icon); a.chip = chip; a.open = n.contentIntent;
+        a.call = Notification.CATEGORY_CALL.equals(n.category);
+        a.chrono = chrono; a.down = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN); a.when = n.when; a.max = max; a.prog = prog; a.indet = ind;
+        if (chip.isEmpty() && max > 0 && !ind) a.chip = Math.round(100f * prog / max) + "%";
+        if (n.actions != null) for (Notification.Action t : n.actions) if (t.actionIntent != null && t.getRemoteInputs() == null && a.actions.size() < 3) a.actions.add(t);
+        if (live) Hub.ongoing.put(a.key, a); else Hub.flash(a, 4500);
+    }
+    final Set<String> seen = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>() { @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 200; } });
+    String label(String pkg) { try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { return ""; } }
+    Bitmap icon(String pkg) {
+        Bitmap b = icons.get(pkg); if (b != null) return b;
+        try {
+            Drawable dr = getPackageManager().getApplicationIcon(pkg); b = Bitmap.createBitmap(168, 168, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(b);
+            if (dr instanceof AdaptiveIconDrawable) { // рисуем слои без системной маски: форму задаёт остров
+                AdaptiveIconDrawable ad = (AdaptiveIconDrawable) dr;
+                for (Drawable l : new Drawable[]{ad.getBackground(), ad.getForeground()}) if (l != null) { l.setBounds(-42, -42, 210, 210); l.draw(c); }
+            } else { dr.setBounds(0, 0, 168, 168); dr.draw(c); }
+            icons.put(pkg, b);
+        } catch (Exception e) { return null; }
+        return b;
+    }
+}

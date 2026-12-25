@@ -1,0 +1,64 @@
+package local.island;
+import android.app.*;
+import android.content.*;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+
+/** Экран настроек. */
+public class MainActivity extends Activity {
+    LinearLayout box; SharedPreferences sp; float d; TextView st1, st2;
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b); sp = Hub.prefs(this); d = getResources().getDisplayMetrics().density;
+        box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        ScrollView sv = new ScrollView(this); sv.setBackgroundColor(0xFF0B0C10); sv.setClipToPadding(false); sv.addView(box);
+        sv.setOnApplyWindowInsetsListener((v, i) -> { Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); v.setPadding(px(16) + s.left, s.top + px(150), px(16) + s.right, s.bottom + px(24)); return i; });
+        setContentView(sv);
+        getWindow().getInsetsController().setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+        text(box, "Остров", 30, 0xFFFFFFFF, true); text(box, "Без интернета и рекламы. Все данные остаются на телефоне.", 14, 0xFF9AA0AE, false);
+        LinearLayout c = card("Доступы");
+        st1 = link(c, () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        st2 = link(c, () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(this, NotifService.class).flattenToString())));
+        c = card("Проверка"); TextView demo = link(c, () -> { if (Hub.island != null) Hub.island.demo(); else Toast.makeText(this, "Сначала включите специальные возможности", Toast.LENGTH_LONG).show(); });
+        demo.setText("▶  Показать все анимации");
+        c = card("Размер и положение");
+        slide(c, "Ширина", "w", 90, 200, 124); slide(c, "Высота", "h", 24, 44, 32); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
+        c = card("Что показывать");
+        sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Зарядка", "charge");
+        c = card("Жесты"); text(c, "Нажатие: раскрыть\nДолгое нажатие: открыть приложение\nВлево или вправо: следующее событие\nВверх: свернуть\nВниз: шторка уведомлений", 14, 0xFFB8BCC8, false);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        boolean a = Hub.island != null, n = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this, NotifService.class));
+        st1.setText((a ? "✓  " : "○  ") + "Специальные возможности: рисовать остров"); st1.setTextColor(a ? 0xFF7CF5C4 : 0xFFFFB454);
+        st2.setText((n ? "✓  " : "○  ") + "Доступ к уведомлениям: музыка и события"); st2.setTextColor(n ? 0xFF7CF5C4 : 0xFFFFB454);
+    }
+    int px(float v) { return Math.round(v * d); }
+    LinearLayout card(String t) {
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(px(18), px(14), px(18), px(14));
+        GradientDrawable g = new GradientDrawable(); g.setColor(0xFF171920); g.setCornerRadius(px(24)); l.setBackground(g);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = px(14); box.addView(l, p);
+        text(l, t, 13, 0xFF9AA0AE, true); return l;
+    }
+    TextView text(LinearLayout l, String s, int size, int color, boolean bold) {
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setPadding(0, px(4), 0, px(4)); t.setLineSpacing(px(3), 1);
+        if (bold) t.setTypeface(Typeface.create(Typeface.DEFAULT, 700, false)); l.addView(t); return t;
+    }
+    TextView link(LinearLayout l, Runnable r) { TextView t = text(l, "", 16, 0xFFFFFFFF, false); t.setMinHeight(px(48)); t.setGravity(Gravity.CENTER_VERTICAL); t.setOnClickListener(v -> r.run()); return t; }
+    void slide(LinearLayout l, String name, String k, int min, int max, int def) {
+        TextView t = text(l, "", 15, 0xFFFFFFFF, false); SeekBar s = new SeekBar(this); s.setMin(min); s.setMax(max); s.setProgress(sp.getInt(k, def)); t.setText(name + ": " + s.getProgress());
+        s.setProgressTintList(ColorStateList.valueOf(0xFF7CF5C4)); s.setThumbTintList(ColorStateList.valueOf(0xFF7CF5C4)); s.setContentDescription(name);
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int v, boolean u) { t.setText(name + ": " + v); if (u) sp.edit().putInt(k, v).apply(); }
+            public void onStartTrackingTouch(SeekBar b) {} public void onStopTrackingTouch(SeekBar b) {} });
+        l.addView(s, new LinearLayout.LayoutParams(-1, px(40)));
+    }
+    void sw(LinearLayout l, String name, String k) {
+        Switch s = new Switch(this); s.setText(name); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean(k, true));
+        s.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean(k, on).apply()); l.addView(s, new LinearLayout.LayoutParams(-1, -2));
+    }
+}

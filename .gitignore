@@ -1,0 +1,10 @@
+# Ключ подписи и пароль: никогда не публиковать
+key.jks
+key.pass
+*.jks
+*.keystore
+*.pass
+# Сборка
+out/
+*.apk
+*.idsig
