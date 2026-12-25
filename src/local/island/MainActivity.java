@@ -29,6 +29,8 @@ public class MainActivity extends Activity {
         slide(c, "Ширина", "w", 90, 140, 116); slide(c, "Высота", "h", 24, 44, 32); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
         c = card("Что показывать");
         sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Сразу раскрывать уведомления", "peek", false); sw(c, "Зарядка", "charge");
+        c = card("Now Bar от Samsung"); nowBar(c);
+        text(c, "Плашка Samsung слева у часов: музыка, таймеры, звонки. Если включить её вместе с островом, события будут видны дважды.", 14, 0xFFB8BCC8, false);
         c = card("Жесты"); text(c, "Нажатие: раскрыть\nДолгое нажатие: открыть приложение\nВлево или вправо: следующее событие\nВверх: свернуть\nВниз: шторка уведомлений", 14, 0xFFB8BCC8, false);
     }
     @Override protected void onResume() {
@@ -36,6 +38,20 @@ public class MainActivity extends Activity {
         boolean a = Hub.island != null, n = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this, NotifService.class));
         st1.setText((a ? "✓  " : "○  ") + "Специальные возможности: рисовать остров"); st1.setTextColor(a ? 0xFF7CF5C4 : 0xFFFFB454);
         st2.setText((n ? "✓  " : "○  ") + "Доступ к уведомлениям: музыка и события"); st2.setTextColor(n ? 0xFF7CF5C4 : 0xFFFFB454);
+    }
+    static final String NOW_BAR = "quickstar_indicator_hide_ongoing_chip"; // вопреки названию: 1 = видна, 0 = скрыта
+    boolean nowBarOn() {
+        try { return Settings.Secure.getInt(getContentResolver(), NOW_BAR, 1) == 1; }
+        catch (SecurityException e) { return sp.getBoolean("nowbar", false); }
+    }
+    void nowBar(LinearLayout l) {
+        Switch s = new Switch(this); s.setText("Показывать Now Bar"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(nowBarOn());
+        s.setOnClickListener(v -> {
+            boolean on = s.isChecked();
+            try { Settings.Secure.putInt(getContentResolver(), NOW_BAR, on ? 1 : 0); sp.edit().putBoolean("nowbar", on).apply(); }
+            catch (SecurityException e) { s.setChecked(!on); Toast.makeText(this, "Нет разрешения. Можно вручную: Good Lock → QuickStar → Ongoing Chip", Toast.LENGTH_LONG).show(); }
+        });
+        l.addView(s, new LinearLayout.LayoutParams(-1, -2));
     }
     int px(float v) { return Math.round(v * d); }
     LinearLayout card(String t) {

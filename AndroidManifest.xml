@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.island"
-    android:versionCode="2" android:versionName="1.1">
+    android:versionCode="3" android:versionName="1.2">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
+    <!-- Только для переключателя Now Bar; действует, лишь если выдано через adb -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <!-- Намеренно нет INTERNET: данные не могут покинуть телефон -->
     <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
     <application android:label="@string/app" android:icon="@drawable/icon" android:allowBackup="false"
