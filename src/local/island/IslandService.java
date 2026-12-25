@@ -59,6 +59,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
             if (left <= 0 && !v.want) Hub.flash = null;
             else if (Hub.flash.type >= Act.CHARGE || !locked) { l.add(Hub.flash); ui.postDelayed(later, Math.max(300, left + 20)); }
         }
+        if (v.lock > 0) l.add(lockAct);
         if (!locked && on("ongoing")) for (Act a : Hub.ongoing.values()) if (a.call) l.add(a);
         if (Hub.media != null && on("media")) {
             long left = Hub.media.playing ? 1 : Hub.pausedAt + 60000 - now;
@@ -74,7 +75,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         ui.removeCallbacks(later);
         if (!on("master")) { Hub.flash = null; v.want = false; v.awake = false; v.lock = 0; v.setAct(null, null); return; } // обычный Android
         List<Act> l = acts(); Act a = l.isEmpty() ? null : l.get(0);
-        if (a != null && a != Hub.flash) for (Act b : l) if (b.key.equals(chosen)) a = b;
+        if (a != null && a != Hub.flash) for (Act b : l) if (b.key.equals(chosen) && v.lock == 0) a = b;
         // раскрытое событие не подменяем, пока человек с ним работает
         if (v.want && v.cur != null) for (Act b : l) if (b.key.equals(v.cur.key)) a = b;
         boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -94,15 +95,20 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         return o.toBundle();
     }
     /** Экран блокировки: лицо узнано раньше, чем экран открыт, и сообщения об этом система не шлёт, поэтому сверяемся сами. */
-    boolean lockDemo; final Runnable lockPoll = this::pollLock, lockEnd = () -> { if (v != null) v.setLock(0, false); };
+    final Act lockAct = new Act("lock", Act.INFO); { lockAct.glyph = Act.LOCK; lockAct.color = Act.WHITE; lockAct.app = "Телефон"; }
+    void lock(int s, boolean anim) {
+        if (v == null || v.lock == s) return;
+        v.setLock(s, anim); lockAct.title = s == 1 ? "Заблокировано" : "Разблокировано"; ui.post(this::update);
+    }
+    boolean lockDemo; final Runnable lockPoll = this::pollLock, lockEnd = () -> lock(0, false);
     void pollLock() {
         ui.removeCallbacks(lockPoll); if (v == null || lockDemo) return;
         KeyguardManager k = getSystemService(KeyguardManager.class);
-        if (!v.awake || !on("unlock") || !k.isDeviceSecure()) { v.setLock(0, false); return; }
+        if (!v.awake || !on("unlock") || !k.isDeviceSecure()) { lock(0, false); return; }
         if (k.isKeyguardLocked()) {
-            ui.removeCallbacks(lockEnd); int s = k.isDeviceLocked() ? 1 : 2; v.setLock(s, v.lock == 1); ui.postDelayed(lockPoll, 200);
-        } else if (v.lock == 1) { v.setLock(2, true); ui.postDelayed(lockEnd, 900); }
-        else if (v.lock == 2 && SystemClock.uptimeMillis() - v.lockAt > 900) v.setLock(0, false);
+            ui.removeCallbacks(lockEnd); int s = k.isDeviceLocked() ? 1 : 2; lock(s, v.lock == 1); ui.postDelayed(lockPoll, 200);
+        } else if (v.lock == 1) { lock(2, true); ui.postDelayed(lockEnd, 900); }
+        else if (v.lock == 2 && SystemClock.uptimeMillis() - v.lockAt > 900) lock(0, false);
     }
     /** Сразу раскрыть уведомление и свернуть через 4,5 секунды. */
     void peek(Act a) {
@@ -120,7 +126,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     /** Показ возможностей без настоящих уведомлений. */
     void demo() {
         long t = 0;
-        at(t, () -> { lockDemo = true; v.setLock(1, false); }); at(t + 900, () -> v.setLock(2, true)); at(t + 1900, () -> { v.setLock(0, false); lockDemo = false; });
+        at(t, () -> { lockDemo = true; lock(1, false); }); at(t + 900, () -> lock(2, true)); at(t + 1900, () -> { lock(0, false); lockDemo = false; });
         at(t += 2000, () -> info(Act.MUTE, "Без звука", "", "Тихо", Act.RED, 2200));
         at(t += 2500, () -> info(Act.PHONES, "Наушники", "Подключены", "✓", Act.GREEN, 2200));
         at(t += 2500, this::charge);
@@ -140,7 +146,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     @Override public void layoutNeeded() {
         if (v == null || !v.isAttachedToWindow()) return;
         boolean big = v.big(); float d = v.d, top = v.top();
-        int w = Math.round(big ? v.expW * 1.06f : v.collapsedW()), h = Math.round(big ? top + Math.max(v.h.x, v.h.t) * 1.1f + 8 * d : top + (v.lock > 0 || v.lk.x > 0 ? v.dropH() : v.ch) * 1.1f + 6 * d);
+        int w = Math.round(big ? v.expW * 1.06f : v.collapsedW()), h = Math.round(big ? top + Math.max(v.h.x, v.h.t) * 1.1f + 8 * d : top + v.ch * 1.1f + 6 * d);
         int fl = lp.flags & ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (v.cur == null && Hub.hidden.isEmpty() || v.vis.t == 0) fl |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; // пустой остров не мешает шторке
         if (w == v.lastW && h == v.lastH && fl == lp.flags && lp.x == v.lastX) return;
