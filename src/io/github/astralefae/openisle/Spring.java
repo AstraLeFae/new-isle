@@ -1,4 +1,4 @@
-package local.island;
+package io.github.astralefae.openisle;
 /** Пружина: даёт плавное движение с лёгким перелётом. */
 final class Spring {
     float x, v, t; final float k, z, eps;

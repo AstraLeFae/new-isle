@@ -1,4 +1,4 @@
-package local.island;
+package io.github.astralefae.openisle;
 import android.content.*;
 import java.util.*;
 

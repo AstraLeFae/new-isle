@@ -1,4 +1,4 @@
-package local.island;
+package io.github.astralefae.openisle;
 import android.app.*;
 import android.content.*;
 import android.content.res.ColorStateList;
@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
         sv.setOnApplyWindowInsetsListener((v, i) -> { Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); v.setPadding(px(16) + s.left, s.top + px(150), px(16) + s.right, s.bottom + px(24)); return i; });
         setContentView(sv);
         getWindow().getInsetsController().setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
-        text(box, "Остров", 30, 0xFFFFFFFF, true); text(box, "Без интернета и рекламы. Все данные остаются на телефоне.", 14, 0xFF9AA0AE, false);
+        text(box, "Open Isle", 30, 0xFFFFFFFF, true); text(box, "Без интернета и рекламы. Все данные остаются на телефоне.", 14, 0xFF9AA0AE, false);
         LinearLayout c = card("Главный переключатель"); master(c);
         c = card("Доступы");
         st1 = link(c, () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));

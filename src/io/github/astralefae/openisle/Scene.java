@@ -1,4 +1,4 @@
-package local.island;
+package io.github.astralefae.openisle;
 import java.util.Arrays;
 
 /** Пиксельные сценки для покоя. Всё нарисовано кодом, без Android, поэтому кадры можно смотреть и на компьютере. */

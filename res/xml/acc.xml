@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/acc" android:accessibilityFeedbackType="feedbackGeneric"
-    android:canRetrieveWindowContent="false" android:settingsActivity="local.island.MainActivity"/>
+    android:canRetrieveWindowContent="false" android:settingsActivity="io.github.astralefae.openisle.MainActivity"/>

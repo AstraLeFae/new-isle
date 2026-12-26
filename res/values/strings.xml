@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="app">Остров</string>
+<resources><string name="app">Open Isle</string>
 <string name="acc">Рисует остров поверх строки состояния. Содержимое экрана не читает, доступа в интернет не имеет.</string></resources>

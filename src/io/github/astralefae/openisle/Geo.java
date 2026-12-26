@@ -1,4 +1,4 @@
-package local.island;
+package io.github.astralefae.openisle;
 
 /** Размеры и место острова на любом экране. Без Android, чтобы проверять на компьютере (test/GeoTest.java). Всё в пикселях. */
 final class Geo {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.island"
-    android:versionCode="21" android:versionName="3.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.astralefae.openisle"
+    android:versionCode="22" android:versionName="3.1">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
     <!-- Только для переключателей Now Bar и всплывающих уведомлений; действует, лишь если выдано через adb -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>

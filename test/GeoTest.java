@@ -1,4 +1,4 @@
-package local.island;
+package io.github.astralefae.openisle;
 /** Прогон расчёта на разных экранах: bash test.sh */
 public class GeoTest {
     static int bad, n;

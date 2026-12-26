@@ -1,4 +1,4 @@
-package local.island;
+package io.github.astralefae.openisle;
 import android.accessibilityservice.AccessibilityService;
 import android.app.*;
 import android.content.*;
@@ -110,7 +110,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         Act a = new Act("i" + ++infoN, Act.INFO); a.glyph = glyph; a.app = "Телефон"; a.title = title; a.text = text; a.chip = chip; a.color = color; a.btns.addAll(Arrays.asList(b)); Hub.flash(a, ms);
     }
     int infoN;
-    /** Проверка через adb: dumpsys activity service local.island/.IslandService buds */
+    /** Проверка через adb: dumpsys activity service io.github.astralefae.openisle/.IslandService buds */
     @Override protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter o, String[] args) {
         List<String> l = args == null ? new ArrayList<>() : Arrays.asList(args);
         if (l.contains("fx")) { // dumpsys … fx [on|off] [номер сценки] [show]
@@ -118,6 +118,10 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
             o.println("эффекты=" + sp.getBoolean("fx", false) + " сценка=" + sp.getInt("fxn", 0) + " показана=" + v.scene + " таймаут=" + Idle.timeout(this) + " датчик=" + idle.listening + " свободен=" + idle.free() + " касание=" + (SystemClock.uptimeMillis() - idle.touched) / 1000 + "с тряска=" + idle.shake + " медиа=" + idle.media() + " причина=" + idle.why + " ждёт=" + idle.ui.hasCallbacks(idle.check)); return;
         }
         if (l.contains("player")) { ui.post(this::showPlayer); return; }
+        if (l.contains("prefs")) { // настройки: показать или задать через adb, например prefs y=i3 fx=btrue
+            SharedPreferences.Editor ed = sp.edit(); for (String t : l) { int q = t.indexOf('='); if (q > 0) { String val = t.substring(q + 2); if (t.charAt(q + 1) == 'i') ed.putInt(t.substring(0, q), Integer.parseInt(val)); else ed.putBoolean(t.substring(0, q), Boolean.parseBoolean(val)); } } ed.apply();
+            for (Map.Entry<String, ?> e : sp.getAll().entrySet()) o.println("P " + e.getKey() + "=" + (e.getValue() instanceof Integer ? "i" : "b") + e.getValue()); return;
+        }
         if (l.contains("geo")) { // dumpsys … geo [other|samsung]: размеры и проверка вида настроек на чужом телефоне
             for (String t : l) if (t.startsWith("cut=")) ui.post(() -> { fake = null; if (!t.equals("cut=off")) { String[] q = t.substring(4).split(","); fake = new int[4]; for (int i = 0; i < 4; i++) fake[i] = Integer.parseInt(q[i]); } config(); update(); if (fake != null) info(Act.PHONES, "Проверка", "Заряд 87%", "87%", Act.GREEN, 4000); });
             if (l.contains("other") || l.contains("samsung")) ui.post(() -> sp.edit().putBoolean("other", l.contains("other")).apply());
@@ -174,7 +178,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         at(t += 2000, () -> info(Act.MUTE, "Без звука", "", "Тихо", Act.RED, 2200));
         at(t += 2500, () -> info(Act.PHONES, "Наушники", "Заряд 87%", "87%", Act.GREEN, 2200));
         at(t += 2500, this::charge);
-        at(t += 2500, () -> { Act a = new Act("demo", Act.NOTIF); a.app = "Остров"; a.title = "Привет!"; a.text = "Так выглядит уведомление"; a.color = Act.VIOLET; a.icon = own(); Hub.flash(a, 5000); });
+        at(t += 2500, () -> { Act a = new Act("demo", Act.NOTIF); a.app = "Open Isle"; a.title = "Привет!"; a.text = "Так выглядит уведомление"; a.color = Act.VIOLET; a.icon = own(); Hub.flash(a, 5000); });
         at(t += 1500, () -> v.expand(true)); at(t += 2500, () -> v.expand(false));
         at(t += 1000, () -> {
             Hub.flash = null;
