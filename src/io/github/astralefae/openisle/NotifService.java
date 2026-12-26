@@ -115,14 +115,14 @@ public class NotifService extends NotificationListenerService {
         }
         if (a.title.isEmpty()) { a.title = a.text.isEmpty() ? a.app : a.text; a.text = ""; }
         a.icon = ui ? small(n) : icon(pkg); a.color = ui ? 0xFF9FC6FF : Act.accent(a.icon); a.chip = chip; a.open = n.contentIntent;
-        a.call = Notification.CATEGORY_CALL.equals(n.category); if (a.call) a.color = Act.GREEN;
+        a.call = Notification.CATEGORY_CALL.equals(n.category); if (a.call) a.color = Act.GREEN; a.ring = a.call && x.getInt("android.callType") == 1;
         // входящий звонок или сработавший будильник сразу раскрываем
         boolean urgent = live && s.isOngoing() && (a.call && x.getInt("android.callType") == 1 || Notification.CATEGORY_ALARM.equals(n.category) && n.fullScreenIntent != null);
         a.chrono = chrono; a.down = x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN); a.when = n.when; a.max = max; a.prog = prog; a.indet = ind;
         if (samsung && !chrono) samsungClock(a, n, x);
         if (chip.isEmpty() && max > 0 && !ind) a.chip = Math.round(100f * prog / max) + "%";
         if (n.actions != null) for (Notification.Action t : n.actions) if (t.actionIntent != null && t.getRemoteInputs() == null && a.btns.size() < 3) a.btns.add(btn(t, a));
-        if (live) { boolean first = !Hub.ongoing.containsKey(a.key); Hub.ongoing.put(a.key, a); if (first && urgent && Hub.island != null) Hub.island.urgent(a); } else { Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
+        if (live) { Act was = Hub.ongoing.put(a.key, a); boolean first = was == null; if (was != null && was.ring && !a.ring && Hub.island != null) Hub.island.answered(a.key); if (first && urgent && Hub.island != null) Hub.island.urgent(a); } else { Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
     }
     final Map<String, Long> totals = new HashMap<>();
     /** Часы Samsung кладут время в свой блок RemoteViews: достаём из него Chronometer. */

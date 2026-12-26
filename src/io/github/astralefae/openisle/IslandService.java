@@ -133,7 +133,11 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         ui.post(sys::show);
     }
     /** Входящий звонок, будильник: показать главным и раскрыть. */
-    void urgent(Act a) { chosen = a.key; Hub.flash = null; update(); if (v != null && v.cur == a) v.expand(true, 30000); }
+    void urgent(Act a) { chosen = a.key; Hub.flash = null; update(); if (v != null && v.cur == a) v.expand(true, a.ring ? 180000 : 30000); }
+    /** Ответили на звонок: карточка больше не нужна. */
+    void answered(String key) { if (v != null && v.want && v.cur != null && v.cur.key.equals(key)) v.expand(false); }
+    /** Входящий на разблокированном экране не сворачиваем от касания мимо, чтобы «Ответить» не пропало. Убрать можно смахиванием вверх. */
+    @Override public boolean sticky(Act a) { return a != null && a.ring && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked(); }
     static Bundle launch() {
         ActivityOptions o = ActivityOptions.makeBasic();
         if (Build.VERSION.SDK_INT >= 34) o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);

@@ -15,7 +15,7 @@ final class Act {
     final String key; final int type;
     String app = "", title = "", text = "", chip = "";
     Bitmap icon; int color = 0xFF7CF5C4;
-    boolean chrono, down, call; long total, when;          // таймер или секундомер
+    boolean chrono, down, call, ring; long total, when;          // таймер или секундомер
     int prog, max; boolean indet;                   // прогресс
     long until;                                     // для временных событий
     PendingIntent open; List<Btn> btns = new ArrayList<>();

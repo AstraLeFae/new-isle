@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Рисует таблетку и все её анимации. */
 final class IslandView extends View {
-    interface Host { void layoutNeeded(); void openAct(Act a); void nextAct(); void shade(); void select(String key); void restore(); void touched(); }
+    interface Host { void layoutNeeded(); void openAct(Act a); void nextAct(); void shade(); void select(String key); void restore(); void touched(); boolean sticky(Act a); }
     final Host host; float d;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), img = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -458,7 +458,7 @@ final class IslandView extends View {
     @Override public boolean onTouchEvent(MotionEvent ev) {
         float x = ev.getX(), y = ev.getY(); if (skipTap && ev.getActionMasked() != MotionEvent.ACTION_DOWN && ev.getActionMasked() != MotionEvent.ACTION_OUTSIDE) return true;
         switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_OUTSIDE: host.touched(); if (want) expand(false); return true;
+            case MotionEvent.ACTION_OUTSIDE: host.touched(); if (want && !host.sticky(cur)) expand(false); return true;
             case MotionEvent.ACTION_DOWN:
                 skipTap = scene >= 0; host.touched(); if (skipTap) return true; // первое касание только убирает сценку
                 dx = x; dy = y; moved = longDone = false; down = e.x > .8f ? hit(x, y) : bubX > 0 && x > bubX - ch / 2 - dp(3) ? 99 : -1;
@@ -474,7 +474,7 @@ final class IslandView extends View {
                 return true;
             case MotionEvent.ACTION_CANCEL: case MotionEvent.ACTION_UP:
                 ui.removeCallbacks(longPress); press.t = 1; btn.t = 1;
-                if (want) ui.postDelayed(autoClose, 9000);
+                if (want) ui.postDelayed(autoClose, cur != null && cur.ring ? 180000 : 9000);
                 if (ev.getActionMasked() == MotionEvent.ACTION_UP && !longDone) { if (cur != null) up(x, y); else host.restore(); }
                 seek = -1; down = -1; kick(); return true;
         }
