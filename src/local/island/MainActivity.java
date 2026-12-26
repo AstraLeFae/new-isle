@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
         boolean a = Hub.island != null, n = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this, NotifService.class));
         st1.setText((a ? "✓  " : "○  ") + "Специальные возможности: рисовать остров"); st1.setTextColor(a ? 0xFF7CF5C4 : 0xFFFFB454);
         st2.setText((n ? "✓  " : "○  ") + "Доступ к уведомлениям: музыка и события"); st2.setTextColor(n ? 0xFF7CF5C4 : 0xFFFFB454);
-        long t = Idle.timeout(this); fxHint.setText("Через 30 секунд без касаний, если телефон лежит неподвижно. Касание или движение убирает." + (t < Idle.LONG ? "\nСейчас экран гаснет слишком быстро: в настройках дисплея нужно 5 минут или больше." : "")); fxHint.setTextColor(t < Idle.LONG ? 0xFFFFB454 : 0xFFB8BCC8);
+        long t = Idle.timeout(this); fxHint.setText("Через 30 секунд без касаний, если телефон лежит неподвижно. Касание или движение убирает. Во время видео, музыки и звонков не появляется." + (t < Idle.LONG ? "\nСейчас экран гаснет слишком быстро: в настройках дисплея нужно 5 минут или больше." : "")); fxHint.setTextColor(t < Idle.LONG ? 0xFFFFB454 : 0xFFB8BCC8);
         budsNow(); boolean h = Sys.allowed(this); st3.setText((h ? "✓  " : "○  ") + "Устройства поблизости: заряд наушников"); st3.setTextColor(h ? 0xFF7CF5C4 : 0xFFFFB454);
     }
     /** Выбор полосы трека; после выбора остров сразу показывает плеер. */

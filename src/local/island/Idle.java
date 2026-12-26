@@ -2,6 +2,7 @@ package local.island;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.hardware.*;
+import android.media.*;
 import android.os.*;
 import android.provider.Settings;
 
@@ -16,11 +17,18 @@ final class Idle implements SensorEventListener {
     boolean enabled() { return s.sp.getBoolean("fx", false) && s.on("master"); }
     static long timeout(Context c) { return Settings.System.getLong(c.getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 0); }
     boolean free() { return s.v != null && s.v.awake && !s.v.want && s.v.lock == 0 && !s.getSystemService(KeyguardManager.class).isKeyguardLocked(); }
+    /** Видео, музыка, игра со звуком или разговор: не мешаем. Плеер с нулевой громкостью тоже считается. */
+    boolean media() {
+        AudioManager a = s.sys.am; if (Hub.media != null && Hub.media.playing || a.isMusicActive() || a.getMode() != AudioManager.MODE_NORMAL) return true;
+        for (AudioPlaybackConfiguration c : a.getActivePlaybackConfigurations()) { int u = c.getAudioAttributes().getUsage(); if (u == AudioAttributes.USAGE_MEDIA || u == AudioAttributes.USAGE_GAME || u == AudioAttributes.USAGE_UNKNOWN) return true; }
+        return false;
+    }
+    final AudioManager.AudioPlaybackCallback sound = new AudioManager.AudioPlaybackCallback() { @Override public void onPlaybackConfigChanged(java.util.List<AudioPlaybackConfiguration> l) { sync(); } };
     /** Касание, включение экрана или смена настроек: убрать сценку и отсчитывать заново. */
     void touch() { touched = SystemClock.uptimeMillis(); stop(); if (enabled()) ui.postDelayed(check, WAIT); }
     void check() {
         ui.removeCallbacks(check); if (!enabled() || s.v == null || !s.v.awake) return; // включение экрана запустит отсчёт снова
-        if (!free() || timeout(s) < LONG) { why = "занят или короткий таймаут"; ui.postDelayed(check, WAIT); return; }
+        if (!free() || media() || timeout(s) < LONG) { why = media() ? "играет медиа" : "занят или короткий таймаут"; ui.postDelayed(check, WAIT); return; }
         listen(true); if (acc == null) show(-1);
     }
     void listen(boolean on) {
@@ -33,7 +41,7 @@ final class Idle implements SensorEventListener {
         float m = 0; for (int i = 0; i < 3; i++) m = Math.max(m, Math.abs(e.values[i] - base[i]));
         shake = m; boolean on = s.v.scene >= 0; n = m > (on ? 1.8f : .35f) ? n + 1 : 0;
         if (n >= (on ? 2 : 1)) { if (on) touch(); else { why = "движение " + m; listen(false); ui.postDelayed(check, 10000); } return; } // в руках, проверим позже
-        if (!on && SystemClock.uptimeMillis() - from > 1500) { if (free()) show(-1); else { listen(false); ui.postDelayed(check, WAIT); } }
+        if (!on && SystemClock.uptimeMillis() - from > 1500) { if (free() && !media()) show(-1); else { listen(false); ui.postDelayed(check, WAIT); } }
     }
     @Override public void onAccuracyChanged(Sensor x, int a) {}
     void show(int k) {
@@ -44,5 +52,5 @@ final class Idle implements SensorEventListener {
     void preview() { if (s.v == null || !s.v.awake || !s.on("master")) return; stop(); s.v.expand(false); preview = true; show(-1); ui.postDelayed(end, 10000); }
     void stop() { boolean p = preview; preview = false; ui.removeCallbacks(check); ui.removeCallbacks(end); listen(false); if (s.v != null) s.v.setScene(-1); if (p && enabled()) ui.postDelayed(check, WAIT); }
     /** Экран погас, событие раскрыто или показан замок. */
-    void sync() { if (s.v != null && s.v.scene >= 0 && !free()) touch(); }
+    void sync() { if (s.v != null && s.v.scene >= 0 && (!free() || !preview && media())) touch(); }
 }

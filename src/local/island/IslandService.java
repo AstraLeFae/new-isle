@@ -36,7 +36,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         for (String a : new String[]{Intent.ACTION_POWER_CONNECTED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED,
             android.media.AudioManager.RINGER_MODE_CHANGED_ACTION, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED, PowerManager.ACTION_POWER_SAVE_MODE_CHANGED}) f.addAction(a);
         registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED);
-        sys.start(); update(); idle.touch();
+        sys.start(); update(); idle.touch(); sys.am.registerAudioPlaybackCallback(idle.sound, ui);
     }
     void config() {
         float d = getResources().getDisplayMetrics().density; Rect b = wm.getMaximumWindowMetrics().getBounds(), cut = null;
@@ -93,7 +93,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         List<String> l = args == null ? new ArrayList<>() : Arrays.asList(args);
         if (l.contains("fx")) { // dumpsys … fx [on|off] [номер сценки] [show]
             ui.post(() -> { if (l.contains("on") || l.contains("off")) sp.edit().putBoolean("fx", l.contains("on")).apply(); for (int i = 0; i <= Scene.N; i++) if (l.contains("" + i)) sp.edit().putInt("fxn", i).apply(); if (l.contains("show")) idle.preview(); });
-            o.println("эффекты=" + sp.getBoolean("fx", false) + " сценка=" + sp.getInt("fxn", 0) + " показана=" + v.scene + " таймаут=" + Idle.timeout(this) + " датчик=" + idle.listening + " свободен=" + idle.free() + " касание=" + (SystemClock.uptimeMillis() - idle.touched) / 1000 + "с тряска=" + idle.shake + " причина=" + idle.why + " ждёт=" + idle.ui.hasCallbacks(idle.check)); return;
+            o.println("эффекты=" + sp.getBoolean("fx", false) + " сценка=" + sp.getInt("fxn", 0) + " показана=" + v.scene + " таймаут=" + Idle.timeout(this) + " датчик=" + idle.listening + " свободен=" + idle.free() + " касание=" + (SystemClock.uptimeMillis() - idle.touched) / 1000 + "с тряска=" + idle.shake + " медиа=" + idle.media() + " причина=" + idle.why + " ждёт=" + idle.ui.hasCallbacks(idle.check)); return;
         }
         if (!l.contains("buds")) return;
         o.println("разрешение=" + Sys.allowed(this) + " sys=" + on("sys") + " buds=" + on("buds") + " master=" + on("master") + " событие=" + (Hub.flash != null) + " раскрыт=" + (v != null && v.want) + " замок=" + (v == null ? -1 : v.lock));
@@ -204,7 +204,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
         Hub.island = null; ui.removeCallbacksAndMessages(null);
-        if (v != null) { sys.stop(); idle.stop(); Hub.system.clear(); unregisterReceiver(rx); sp.unregisterOnSharedPreferenceChangeListener(this); wm.removeView(v); v = null; }
+        if (v != null) { sys.stop(); idle.stop(); sys.am.unregisterAudioPlaybackCallback(idle.sound); Hub.system.clear(); unregisterReceiver(rx); sp.unregisterOnSharedPreferenceChangeListener(this); wm.removeView(v); v = null; }
         super.onDestroy();
     }
 }
