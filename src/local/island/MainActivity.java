@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         catch (SecurityException e) { return sp.getBoolean("nowbar", false); }
     }
     void nowBar(LinearLayout l) {
-        Switch s = new Switch(this); s.setText("Показывать Now Bar"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(nowBarOn());
+        Switch s = toggle(); s.setText("Показывать Now Bar"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(nowBarOn());
         s.setOnClickListener(v -> {
             boolean on = s.isChecked();
             if (!setNowBar(on)) s.setChecked(!on);
@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
         brief.setText("Ещё мешают краткие плашки Samsung: выберите «Подробно»  ›"); brief.setTextColor(0xFFFFB454); brief.setVisibility(e == 1 && on && !sp.getBoolean("heads", true) ? View.VISIBLE : View.GONE);
     }
     void heads(LinearLayout l) {
-        Switch s = new Switch(this); s.setText("Показывать всплывающие"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean("heads", true));
+        Switch s = toggle(); s.setText("Показывать всплывающие"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean("heads", true));
         s.setOnClickListener(v -> {
             if (checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) { s.setChecked(true); Toast.makeText(this, "Нет разрешения. Можно вручную: Настройки → Уведомления → Всплывающий стиль", Toast.LENGTH_LONG).show(); return; }
             sp.edit().putBoolean("heads", s.isChecked()).apply(); style();
@@ -115,11 +115,16 @@ public class MainActivity extends Activity {
     }
     /** Остров или обычный Android: прячет одно и возвращает другое. */
     void master(LinearLayout l) {
-        Switch s = new Switch(this); s.setText("Остров включён"); s.setTextSize(20); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(56)); s.setChecked(sp.getBoolean("master", true));
+        Switch s = toggle(); s.setText("Остров включён"); s.setTextSize(20); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(56)); s.setChecked(sp.getBoolean("master", true));
         s.setOnClickListener(v -> { boolean on = s.isChecked(); sp.edit().putBoolean("master", on).apply(); if (setNowBar(!on) && bar != null) bar.setChecked(!on); style(); });
         l.addView(s, new LinearLayout.LayoutParams(-1, -2));
         text(l, "Выключите, чтобы вернуть обычный Android: остров исчезнет, Now Bar от Samsung и всплывающие уведомления появятся. Настройки сохранятся.", 14, 0xFFB8BCC8, false);
         back = link(l, this::openStyle);
+    }
+    /** Цвета задаём сами: системные на чёрном фоне не видны. */
+    Switch toggle() {
+        Switch s = new Switch(this); int[][] st = {{android.R.attr.state_checked}, {}};
+        s.setThumbTintList(new ColorStateList(st, new int[]{0xFFFFFFFF, 0xFFB8BCC8})); s.setTrackTintList(new ColorStateList(st, new int[]{0xFF2FBF8F, 0xFF4A4E5A})); s.setTrackTintMode(PorterDuff.Mode.SRC_IN); return s;
     }
     int px(float v) { return Math.round(v * d); }
     LinearLayout card(String t) {
@@ -143,7 +148,7 @@ public class MainActivity extends Activity {
     }
     void sw(LinearLayout l, String name, String k) { sw(l, name, k, true); }
     void sw(LinearLayout l, String name, String k, boolean def) {
-        Switch s = new Switch(this); s.setText(name); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean(k, def));
+        Switch s = toggle(); s.setText(name); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean(k, def));
         s.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean(k, on).apply()); l.addView(s, new LinearLayout.LayoutParams(-1, -2));
     }
 }
