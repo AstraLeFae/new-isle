@@ -87,6 +87,13 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         Act a = new Act("i" + ++infoN, Act.INFO); a.glyph = glyph; a.app = "Телефон"; a.title = title; a.text = text; a.chip = chip; a.color = color; a.btns.addAll(Arrays.asList(b)); Hub.flash(a, ms);
     }
     int infoN;
+    /** Проверка через adb: dumpsys activity service local.island/.IslandService buds */
+    @Override protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter o, String[] args) {
+        if (args == null || !Arrays.asList(args).contains("buds")) return;
+        o.println("разрешение=" + Sys.allowed(this) + " sys=" + on("sys") + " buds=" + on("buds") + " master=" + on("master") + " событие=" + (Hub.flash != null) + " раскрыт=" + (v != null && v.want) + " замок=" + (v == null ? -1 : v.lock));
+        for (android.media.AudioDeviceInfo d : sys.am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) if (Sys.wireless(d)) o.println("наушники тип=" + d.getType() + " заряд=" + sys.charge(d));
+        ui.post(sys::show);
+    }
     /** Входящий звонок, будильник: показать главным и раскрыть. */
     void urgent(Act a) { chosen = a.key; Hub.flash = null; update(); if (v != null && v.cur == a) v.expand(true, 30000); }
     static Bundle launch() {

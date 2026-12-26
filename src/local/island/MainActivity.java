@@ -14,7 +14,7 @@ public class MainActivity extends Activity {
     LinearLayout box; SharedPreferences sp; float d; TextView st1, st2, st3;
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); sp = Hub.prefs(this); d = getResources().getDisplayMetrics().density;
-        box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        had = Sys.allowed(this); box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
         ScrollView sv = new ScrollView(this); sv.setBackgroundColor(0xFF0B0C10); sv.setClipToPadding(false); sv.addView(box);
         sv.setOnApplyWindowInsetsListener((v, i) -> { Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); v.setPadding(px(16) + s.left, s.top + px(150), px(16) + s.right, s.bottom + px(24)); return i; });
         setContentView(sv);
@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         boolean a = Hub.island != null, n = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this, NotifService.class));
         st1.setText((a ? "✓  " : "○  ") + "Специальные возможности: рисовать остров"); st1.setTextColor(a ? 0xFF7CF5C4 : 0xFFFFB454);
         st2.setText((n ? "✓  " : "○  ") + "Доступ к уведомлениям: музыка и события"); st2.setTextColor(n ? 0xFF7CF5C4 : 0xFFFFB454);
-        boolean h = Sys.allowed(this); st3.setText((h ? "✓  " : "○  ") + "Устройства поблизости: заряд наушников"); st3.setTextColor(h ? 0xFF7CF5C4 : 0xFFFFB454);
+        budsNow(); boolean h = Sys.allowed(this); st3.setText((h ? "✓  " : "○  ") + "Устройства поблизости: заряд наушников"); st3.setTextColor(h ? 0xFF7CF5C4 : 0xFFFFB454);
     }
     /** Выбор полосы трека; после выбора остров сразу показывает плеер. */
     void player(LinearLayout l) {
@@ -57,9 +57,11 @@ public class MainActivity extends Activity {
         }
         g.check(sp.getInt("bar", 0) + 1); l.addView(g, new LinearLayout.LayoutParams(-1, -2));
     }
+    boolean had;
+    void budsNow() { boolean h = Sys.allowed(this); if (h && !had && Hub.island != null) Hub.island.sys.show(); had = h; }
     /** Разрешение получено: сразу показать заряд, чтобы было видно, что работает. */
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
-        if (Sys.allowed(this) && Hub.island != null) { Hub.island.sys.budsAt = -Sys.PAUSE; Hub.island.sys.unlocked(3); }
+        budsNow();
     }
     static final String NOW_BAR = "quickstar_indicator_hide_ongoing_chip"; // вопреки названию: 1 = видна, 0 = скрыта
     boolean nowBarOn() {

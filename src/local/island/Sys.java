@@ -59,6 +59,8 @@ final class Sys {
         else buds(d, v);
     }
     void buds(AudioDeviceInfo d, int v) { s.info(Act.PHONES, d.getProductName() == null ? "Наушники" : d.getProductName().toString(), "Заряд " + v + "%", v + "%", tint(v), 3000); }
+    /** Показать заряд сейчас, не дожидаясь паузы. */
+    void show() { budsAt = -PAUSE + SystemClock.elapsedRealtime(); unlocked(3); }
     /** После разблокировки, но не чаще раза в 10 минут. */
     void unlocked(int tries) {
         if (!s.on("sys") || !s.on("buds") || !s.on("master") || SystemClock.elapsedRealtime() - budsAt < PAUSE || s.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
