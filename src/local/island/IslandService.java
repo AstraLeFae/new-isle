@@ -108,7 +108,10 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         if (k.isKeyguardLocked()) {
             ui.removeCallbacks(lockEnd); int s = k.isDeviceLocked() ? 1 : 2; lock(s, v.lock == 1); ui.postDelayed(lockPoll, 200);
         } else if (v.lock == 1) { lock(2, true); ui.postDelayed(lockEnd, 900); }
-        else if (v.lock == 2 && SystemClock.uptimeMillis() - v.lockAt > 900) lock(0, false);
+        else if (v.lock == 2) { // код или палец: блокировка уходит раньше, чем доиграет замок, поэтому проверяем ещё раз
+            long left = 900 - (SystemClock.uptimeMillis() - v.lockAt);
+            if (left <= 0) lock(0, false); else ui.postDelayed(lockPoll, left + 10);
+        }
     }
     /** Сразу раскрыть уведомление и свернуть через 4,5 секунды. */
     void peek(Act a) {
