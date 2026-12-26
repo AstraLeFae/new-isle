@@ -76,7 +76,7 @@ public class NotifService extends NotificationListenerService {
     }
 
     // ---------- уведомления ----------
-    @Override public void onNotificationPosted(StatusBarNotification s, RankingMap m) { handle(s, m); Hub.changed(); }
+    @Override public void onNotificationPosted(StatusBarNotification s, RankingMap m) { Sys.rescue(this); handle(s, m); Hub.changed(); }
     @Override public void onNotificationRemoved(StatusBarNotification s) {
         Hub.ongoing.remove(s.getKey()); totals.remove(s.getKey());
         if (Hub.flash != null && Hub.flash.key.equals(s.getKey())) Hub.flash = null;

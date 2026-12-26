@@ -38,18 +38,31 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED);
         sys.start(); update(); idle.touch(); sys.am.registerAudioPlaybackCallback(idle.sound, ui);
     }
+    Geo geo; String screen = "", shape = ""; int[] fake;
+    /** Место и размеры под этот экран: вырез, строку состояния и плотность берём у системы. */
     void config() {
-        float d = getResources().getDisplayMetrics().density; Rect b = wm.getMaximumWindowMetrics().getBounds(), cut = null;
-        try { DisplayCutout dc = wm.getMaximumWindowMetrics().getWindowInsets().getDisplayCutout(); if (dc != null) cut = dc.getBoundingRectTop(); } catch (Exception ignored) {}
-        boolean has = cut != null && !cut.isEmpty();
-        v.cam = has ? cut.width() : 24 * d;
-        v.cy = (has ? cut.bottom * .58f : 22 * d) + sp.getInt("y", 0) * d / 2;
-        v.ch = sp.getInt("h", 34) * d; v.idleW = sp.getInt("iw", 92) * d; v.cwBase = Math.min(140, sp.getInt("w", 122)) * d;
-        v.expW = Math.min(Math.min(b.width(), b.height()) - 8 * d, 420 * d); v.idle = sp.getBoolean("idle", true); v.iphone = sp.getBoolean("iphone", false); v.bar = sp.getInt("bar", 0);
-        lp.x = Math.round((has ? cut.exactCenterX() - b.width() / 2f : 0) + sp.getInt("x", 0) * d / 2);
+        float d = getResources().getDisplayMetrics().density; Rect b = wm.getMaximumWindowMetrics().getBounds(), cut = null; int sb = 0;
+        try {
+            WindowInsets in = wm.getMaximumWindowMetrics().getWindowInsets(); sb = in.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+            DisplayCutout dc = in.getDisplayCutout(); if (dc != null) { cut = dc.getBoundingRectTop(); if (dc.getCutoutPath() != null) { RectF pb = new RectF(); dc.getCutoutPath().computeBounds(pb, true); shape = pb.toShortString(); } }
+        } catch (Exception ignored) {}
+        if (cut == null) cut = new Rect();
+        if (fake != null) { cut = new Rect(fake[0], 0, fake[1], fake[2]); sb = fake[3]; }
+        else if (sp.getInt("ver", 0) < 6) { // 3.0: центр камеры находим сами; при обновлении остров остаётся на прежнем месте
+            SharedPreferences.Editor ed = sp.edit().putInt("ver", 6); boolean old = false;
+            try { android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0); old = pi.firstInstallTime != pi.lastUpdateTime; } catch (Exception ignored) {}
+            if (old) { float was = cut.isEmpty() ? 22 * d : cut.bottom * .58f, now = Geo.of(b.width(), b.height(), d, cut.left, cut.right, cut.bottom, sb, Geo.W0, Geo.IW0, Geo.H0, 0, 0).cy; ed.putInt("y", Math.max(-30, Math.min(30, sp.getInt("y", 0) + Math.round((was - now) * 2 / d)))); }
+            ed.apply();
+        }
+        Geo g = geo = Geo.of(b.width(), b.height(), d, cut.left, cut.right, cut.bottom, sb, sp.getInt("w", Geo.W0), sp.getInt("iw", Geo.IW0), sp.getInt("h", Geo.H0), sp.getInt("x", 0), sp.getInt("y", 0));
+        screen = b.width() + "x" + b.height() + " d=" + d + " вырез=" + cut.toShortString() + " строка=" + sb + " форма=" + shape;
+        v.cam = g.cam; v.cy = g.cy; v.ch = g.ch; v.idleW = g.idleW; v.cwBase = g.cwBase; v.expW = g.expW; v.cellPx = g.cell; lp.x = Math.round(g.x);
+        v.idle = sp.getBoolean("idle", true); v.iphone = sp.getBoolean("iphone", false); v.bar = sp.getInt("bar", 0);
     }
+    /** На телефоне боком остров прячем, на планшетах и раскладушках он остаётся. */
+    boolean sideways() { Configuration c = getResources().getConfiguration(); return c.orientation == Configuration.ORIENTATION_LANDSCAPE && c.smallestScreenWidthDp < 600; }
     @Override public void onSharedPreferenceChanged(SharedPreferences s, String k) { config(); update(); if (idle != null && ("fx".equals(k) || "master".equals(k))) idle.touch(); }
-    @Override public void onConfigurationChanged(Configuration c) { if (v != null) { v.d = getResources().getDisplayMetrics().density; config(); update(); } }
+    @Override public void onConfigurationChanged(Configuration c) { if (v != null) { v.d = getResources().getDisplayMetrics().density; config(); update(); ui.postDelayed(() -> { if (v != null) { config(); update(); } }, 1500); } } // строка состояния обновляется чуть позже
 
     boolean on(String k) { return sp.getBoolean(k, true); }
     List<Act> acts() {
@@ -75,7 +88,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     /** Всплывающие уведомления Android прячем, только пока остров сам их показывает. Если переключатель не трогали, настройку не меняем. */
     void popups(boolean alive) {
         if (!sp.contains("heads")) return;
-        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        boolean land = sideways();
         int want = alive && on("master") && on("notif") && !land && Hub.notif != null && !on("heads") ? 0 : 1;
         try { if (android.provider.Settings.Global.getInt(getContentResolver(), HEADS, 1) != want) android.provider.Settings.Global.putInt(getContentResolver(), HEADS, want); } catch (SecurityException ignored) {}
     }
@@ -88,7 +101,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         if (a != null && a != Hub.flash) for (Act b : l) if (b.key.equals(chosen) && v.lock == 0) a = b;
         // раскрытое событие не подменяем, пока человек с ним работает
         if (v.want && v.cur != null) for (Act b : l) if (b.key.equals(v.cur.key)) a = b;
-        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        boolean land = sideways();
         v.awake = !land && getSystemService(PowerManager.class).isInteractive();
         Act sec = null; if (on("bubble")) for (Act b : l) if (b != a && b != Hub.flash) { sec = b; break; }
         v.setAct(a, sec); lockPoll.run(); if (idle != null) idle.sync();
@@ -103,6 +116,12 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         if (l.contains("fx")) { // dumpsys … fx [on|off] [номер сценки] [show]
             ui.post(() -> { if (l.contains("on") || l.contains("off")) sp.edit().putBoolean("fx", l.contains("on")).apply(); for (int i = 0; i <= Scene.N; i++) if (l.contains("" + i)) sp.edit().putInt("fxn", i).apply(); if (l.contains("show")) idle.preview(); });
             o.println("эффекты=" + sp.getBoolean("fx", false) + " сценка=" + sp.getInt("fxn", 0) + " показана=" + v.scene + " таймаут=" + Idle.timeout(this) + " датчик=" + idle.listening + " свободен=" + idle.free() + " касание=" + (SystemClock.uptimeMillis() - idle.touched) / 1000 + "с тряска=" + idle.shake + " медиа=" + idle.media() + " причина=" + idle.why + " ждёт=" + idle.ui.hasCallbacks(idle.check)); return;
+        }
+        if (l.contains("player")) { ui.post(this::showPlayer); return; }
+        if (l.contains("geo")) { // dumpsys … geo [other|samsung]: размеры и проверка вида настроек на чужом телефоне
+            for (String t : l) if (t.startsWith("cut=")) ui.post(() -> { fake = null; if (!t.equals("cut=off")) { String[] q = t.substring(4).split(","); fake = new int[4]; for (int i = 0; i < 4; i++) fake[i] = Integer.parseInt(q[i]); } config(); update(); if (fake != null) info(Act.PHONES, "Проверка", "Заряд 87%", "87%", Act.GREEN, 4000); });
+            if (l.contains("other") || l.contains("samsung")) ui.post(() -> sp.edit().putBoolean("other", l.contains("other")).apply());
+            o.println(screen + " | " + geo.kind + " x=" + geo.x + " cy=" + geo.cy + " ch=" + geo.ch + " w=" + geo.cwBase + " iw=" + geo.idleW + " exp=" + geo.expW + " окно=" + v.getWidth() + "x" + v.getHeight() + " виден=" + v.awake); return;
         }
         if (!l.contains("buds")) return;
         o.println("разрешение=" + Sys.allowed(this) + " sys=" + on("sys") + " buds=" + on("buds") + " master=" + on("master") + " событие=" + (Hub.flash != null) + " раскрыт=" + (v != null && v.want) + " замок=" + (v == null ? -1 : v.lock));

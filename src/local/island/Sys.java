@@ -32,6 +32,13 @@ final class Sys {
             if (bt && on) { Act shown = Hub.flash; for (long ms : new long[]{0, 1000, 2500, 5000, 9000}) ui.postDelayed(() -> connected(d, shown), BUDS, ms); } return;
         }
     }
+    /** Остров не работает, а всплывающие уведомления скрыты им же: вернуть, чтобы ничего не пропало. */
+    static void rescue(Context c) {
+        if (Hub.island != null || !Hub.prefs(c).contains("heads")) return;
+        try { if (Settings.Global.getInt(c.getContentResolver(), IslandService.HEADS, 1) == 0) Settings.Global.putInt(c.getContentResolver(), IslandService.HEADS, 1); } catch (SecurityException ignored) {}
+    }
+    /** Now Bar и стили уведомлений есть только у Samsung. */
+    static boolean samsung(Context c) { return "samsung".equalsIgnoreCase(Build.MANUFACTURER) && !Hub.prefs(c).getBoolean("other", false); }
     // ---------- заряд беспроводных наушников ----------
     static final Object BUDS = new Object(); static final long PAUSE = 10 * 60000; long budsAt = -PAUSE;
     static boolean allowed(Context c) { return c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED; }

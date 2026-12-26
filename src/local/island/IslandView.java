@@ -31,7 +31,7 @@ final class IslandView extends View {
     final Spring bub = new Spring(0, 230, .7f, .003f);     // второй пузырёк
     final Spring fx = new Spring(0, 170, .8f, .002f);      // экранчик со сценкой под островом
     int scene = -1, drawn; long sceneAt; Scene art2; Bitmap frame; final Paint pix = new Paint(); final Runnable frameTick = this::invalidate;
-    float cell() { return Math.max(1, Math.round(d * 1.42f)); }
+    int cellPx = 4; float cell() { return cellPx; }
     float fxW() { return Scene.W * cell(); } float fxH() { return Scene.H * cell(); }
     void setScene(int n) {
         if (n == scene) return;
