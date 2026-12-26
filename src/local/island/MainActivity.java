@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         st1.setText((a ? "✓  " : "○  ") + "Специальные возможности: рисовать остров"); st1.setTextColor(a ? 0xFF7CF5C4 : 0xFFFFB454);
         st2.setText((n ? "✓  " : "○  ") + "Доступ к уведомлениям: музыка и события"); st2.setTextColor(n ? 0xFF7CF5C4 : 0xFFFFB454);
         long t = Idle.timeout(this); fxHint.setText("Через 30 секунд без касаний, если телефон лежит неподвижно. Касание или движение убирает. Во время видео, музыки и звонков не появляется." + (t < Idle.LONG ? "\nСейчас экран гаснет слишком быстро: в настройках дисплея нужно 5 минут или больше." : "")); fxHint.setTextColor(t < Idle.LONG ? 0xFFFFB454 : 0xFFB8BCC8);
-        budsNow(); boolean h = Sys.allowed(this); st3.setText((h ? "✓  " : "○  ") + "Устройства поблизости: заряд наушников"); st3.setTextColor(h ? 0xFF7CF5C4 : 0xFFFFB454);
+        style(); budsNow(); boolean h = Sys.allowed(this); st3.setText((h ? "✓  " : "○  ") + "Устройства поблизости: заряд наушников"); st3.setTextColor(h ? 0xFF7CF5C4 : 0xFFFFB454);
     }
     /** Выбор полосы трека; после выбора остров сразу показывает плеер. */
     void player(LinearLayout l) {
@@ -92,13 +92,21 @@ public class MainActivity extends Activity {
         });
         l.addView(s, new LinearLayout.LayoutParams(-1, -2)); bar = s;
     }
+    TextView back, brief;
+    void openStyle() { try { startActivity(new Intent("android.settings.NOTIFICATION_POPUP_STYLE_SETTINGS")); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); } }
+    /** Стиль «Кратко» у Samsung приложениям менять нельзя, поэтому только подсказываем и открываем нужный экран. */
+    void style() {
+        int e = Settings.System.getInt(getContentResolver(), "edge_lighting", -1); boolean on = sp.getBoolean("master", true);
+        back.setText("Всплывающие уведомления сейчас в стиле «Подробно». Вернуть «Кратко»  ›"); back.setTextColor(0xFFFFB454); back.setVisibility(e == 0 && !on ? View.VISIBLE : View.GONE);
+        brief.setText("Ещё мешают краткие плашки Samsung: выберите «Подробно»  ›"); brief.setTextColor(0xFFFFB454); brief.setVisibility(e == 1 && on && !sp.getBoolean("heads", true) ? View.VISIBLE : View.GONE);
+    }
     void heads(LinearLayout l) {
         Switch s = new Switch(this); s.setText("Показывать всплывающие"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean("heads", true));
         s.setOnClickListener(v -> {
             if (checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) { s.setChecked(true); Toast.makeText(this, "Нет разрешения. Можно вручную: Настройки → Уведомления → Всплывающий стиль", Toast.LENGTH_LONG).show(); return; }
-            sp.edit().putBoolean("heads", s.isChecked()).apply();
+            sp.edit().putBoolean("heads", s.isChecked()).apply(); style();
         });
-        l.addView(s, new LinearLayout.LayoutParams(-1, -2));
+        l.addView(s, new LinearLayout.LayoutParams(-1, -2)); brief = link(l, this::openStyle);
     }
     Switch bar;
     boolean setNowBar(boolean on) {
@@ -108,9 +116,10 @@ public class MainActivity extends Activity {
     /** Остров или обычный Android: прячет одно и возвращает другое. */
     void master(LinearLayout l) {
         Switch s = new Switch(this); s.setText("Остров включён"); s.setTextSize(20); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(56)); s.setChecked(sp.getBoolean("master", true));
-        s.setOnClickListener(v -> { boolean on = s.isChecked(); sp.edit().putBoolean("master", on).apply(); if (setNowBar(!on) && bar != null) bar.setChecked(!on); });
+        s.setOnClickListener(v -> { boolean on = s.isChecked(); sp.edit().putBoolean("master", on).apply(); if (setNowBar(!on) && bar != null) bar.setChecked(!on); style(); });
         l.addView(s, new LinearLayout.LayoutParams(-1, -2));
-        text(l, "Выключите, чтобы вернуть обычный Android: остров исчезнет, Now Bar от Samsung появится. Настройки сохранятся.", 14, 0xFFB8BCC8, false);
+        text(l, "Выключите, чтобы вернуть обычный Android: остров исчезнет, Now Bar от Samsung и всплывающие уведомления появятся. Настройки сохранятся.", 14, 0xFFB8BCC8, false);
+        back = link(l, this::openStyle);
     }
     int px(float v) { return Math.round(v * d); }
     LinearLayout card(String t) {
