@@ -71,8 +71,17 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         if (!Hub.hidden.isEmpty()) { Set<String> k = new HashSet<>(); for (Act a : l) k.add(a.key); Hub.hidden.retainAll(k); l.removeIf(a -> a != Hub.flash && Hub.hidden.contains(a.key)); }
         return l;
     }
+    static final String HEADS = "heads_up_notifications_enabled";
+    /** Всплывающие уведомления Android прячем, только пока остров сам их показывает. Если переключатель не трогали, настройку не меняем. */
+    void popups(boolean alive) {
+        if (!sp.contains("heads")) return;
+        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int want = alive && on("master") && on("notif") && !land && Hub.notif != null && !on("heads") ? 0 : 1;
+        try { if (android.provider.Settings.Global.getInt(getContentResolver(), HEADS, 1) != want) android.provider.Settings.Global.putInt(getContentResolver(), HEADS, want); } catch (SecurityException ignored) {}
+    }
     void update() {
         if (v == null) return;
+        popups(true);
         ui.removeCallbacks(later);
         if (!on("master")) { Hub.flash = null; v.want = false; v.awake = false; v.lock = 0; v.setAct(null, null); if (idle != null) idle.sync(); return; } // обычный Android
         List<Act> l = acts(); Act a = l.isEmpty() ? null : l.get(0);
@@ -203,6 +212,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
+        if (sp != null) popups(false);
         Hub.island = null; ui.removeCallbacksAndMessages(null);
         if (v != null) { sys.stop(); idle.stop(); sys.am.unregisterAudioPlaybackCallback(idle.sound); Hub.system.clear(); unregisterReceiver(rx); sp.unregisterOnSharedPreferenceChangeListener(this); wm.removeView(v); v = null; }
         super.onDestroy();

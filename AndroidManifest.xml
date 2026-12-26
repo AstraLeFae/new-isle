@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.island"
-    android:versionCode="16" android:versionName="2.5">
+    android:versionCode="17" android:versionName="2.6">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
-    <!-- Только для переключателя Now Bar; действует, лишь если выдано через adb -->
+    <!-- Только для переключателей Now Bar и всплывающих уведомлений; действует, лишь если выдано через adb -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <!-- Заряд беспроводных наушников; спрашивается в настройках, без него всё остальное работает -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>

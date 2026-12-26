@@ -39,6 +39,8 @@ public class MainActivity extends Activity {
         c = card("Эффекты в покое"); effects(c);
         c = card("Now Bar от Samsung"); nowBar(c);
         text(c, "Плашка Samsung слева у часов: музыка, таймеры, звонки. Если включить её вместе с островом, события будут видны дважды.", 14, 0xFFB8BCC8, false);
+        c = card("Всплывающие уведомления Android"); heads(c);
+        text(c, "Выключите, чтобы уведомления показывал только остров. В горизонтальном режиме и при выключенном острове они вернутся сами. В шторке уведомления остаются всегда.", 14, 0xFFB8BCC8, false);
         c = card("Жесты"); sw(c, "Как у iPhone: нажатие открывает приложение, удержание раскрывает", "iphone", false);
         text(c, "Обычно: нажатие раскрывает, удержание открывает приложение\nНа второй пузырёк: поменять события местами\nВлево или вправо: следующее событие или спрятать\nНа пустой остров: вернуть спрятанное\nВверх: свернуть\nВниз: шторка уведомлений", 14, 0xFFB8BCC8, false);
     }
@@ -89,6 +91,14 @@ public class MainActivity extends Activity {
             if (!setNowBar(on)) s.setChecked(!on);
         });
         l.addView(s, new LinearLayout.LayoutParams(-1, -2)); bar = s;
+    }
+    void heads(LinearLayout l) {
+        Switch s = new Switch(this); s.setText("Показывать всплывающие"); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean("heads", true));
+        s.setOnClickListener(v -> {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) != android.content.pm.PackageManager.PERMISSION_GRANTED) { s.setChecked(true); Toast.makeText(this, "Нет разрешения. Можно вручную: Настройки → Уведомления → Всплывающий стиль", Toast.LENGTH_LONG).show(); return; }
+            sp.edit().putBoolean("heads", s.isChecked()).apply();
+        });
+        l.addView(s, new LinearLayout.LayoutParams(-1, -2));
     }
     Switch bar;
     boolean setNowBar(boolean on) {
