@@ -57,6 +57,10 @@ public class MainActivity extends Activity {
         }
         g.check(sp.getInt("bar", 0) + 1); l.addView(g, new LinearLayout.LayoutParams(-1, -2));
     }
+    /** Разрешение получено: сразу показать заряд, чтобы было видно, что работает. */
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (Sys.allowed(this) && Hub.island != null) { Hub.island.sys.budsAt = -Sys.PAUSE; Hub.island.sys.unlocked(3); }
+    }
     static final String NOW_BAR = "quickstar_indicator_hide_ongoing_chip"; // вопреки названию: 1 = видна, 0 = скрыта
     boolean nowBarOn() {
         try { return Settings.Secure.getInt(getContentResolver(), NOW_BAR, 1) == 1; }
