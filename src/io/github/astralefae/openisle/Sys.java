@@ -26,7 +26,7 @@ final class Sys {
             int t = d.getType(); if (!d.isSink()) continue;
             boolean bt = t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLE_SPEAKER;
             if (!bt && t != AudioDeviceInfo.TYPE_WIRED_HEADPHONES && t != AudioDeviceInfo.TYPE_WIRED_HEADSET && t != AudioDeviceInfo.TYPE_USB_HEADSET) continue;
-            ui.removeCallbacksAndMessages(BUDS);
+            Journal.add("наушники " + (bt ? "беспроводные" : "проводные") + (on ? " подключены" : " отключены")); ui.removeCallbacksAndMessages(BUDS);
             String n = bt && d.getProductName() != null ? d.getProductName().toString() : "Наушники";
             s.info(Act.PHONES, n, on ? "Подключено" : "Отключено", on ? "✓" : "Откл", on ? Act.GREEN : 0xFFB8BCC8, 3000);
             if (bt && on) { Act shown = Hub.flash; for (long ms : new long[]{0, 1000, 2500, 5000, 9000}) ui.postDelayed(() -> connected(d, shown), BUDS, ms); } return;
@@ -35,7 +35,7 @@ final class Sys {
     /** Остров не работает, а всплывающие уведомления скрыты им же: вернуть, чтобы ничего не пропало. */
     static void rescue(Context c) {
         if (Hub.island != null || !Hub.prefs(c).contains("heads")) return;
-        try { if (Settings.Global.getInt(c.getContentResolver(), IslandService.HEADS, 1) == 0) Settings.Global.putInt(c.getContentResolver(), IslandService.HEADS, 1); } catch (SecurityException ignored) {}
+        try { if (Settings.Global.getInt(c.getContentResolver(), IslandService.HEADS, 1) == 0) { Settings.Global.putInt(c.getContentResolver(), IslandService.HEADS, 1); Journal.add("остров не работает, всплывающие Android возвращены"); } } catch (SecurityException ignored) {}
     }
     /** Now Bar и стили уведомлений есть только у Samsung. */
     static boolean samsung(Context c) { return "samsung".equalsIgnoreCase(Build.MANUFACTURER) && !Hub.prefs(c).getBoolean("other", false); }
@@ -55,7 +55,7 @@ final class Sys {
                 if (d.getProductName() != null && (d.getProductName().toString().equals(x.getName()) || d.getProductName().toString().equals(x.getAlias()))) byName = v;
             }
             return byName;
-        } catch (Exception e) { android.util.Log.w("Island", "заряд наушников: " + e); return -1; }
+        } catch (Exception e) { android.util.Log.w("Island", "заряд наушников: " + e); Journal.error("заряд наушников", e); return -1; }
     }
     static int tint(int v) { return v <= 20 ? Act.RED : v <= 40 ? Act.AMBER : Act.GREEN; }
     /** Наушники сообщают заряд не сразу: дописываем его в уже показанное событие или показываем отдельно. */

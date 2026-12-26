@@ -36,7 +36,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         for (String a : new String[]{Intent.ACTION_POWER_CONNECTED, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_USER_PRESENT, Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED,
             android.media.AudioManager.RINGER_MODE_CHANGED_ACTION, NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED, PowerManager.ACTION_POWER_SAVE_MODE_CHANGED}) f.addAction(a);
         registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED);
-        sys.start(); update(); idle.touch(); sys.am.registerAudioPlaybackCallback(idle.sound, ui);
+        Journal.add("остров запущен"); sys.start(); update(); idle.touch(); sys.am.registerAudioPlaybackCallback(idle.sound, ui);
     }
     Geo geo; String screen = "", shape = ""; int[] fake;
     /** Место и размеры под этот экран: вырез, строку состояния и плотность берём у системы. */
@@ -55,15 +55,16 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
             ed.apply();
         }
         Geo g = geo = Geo.of(b.width(), b.height(), d, cut.left, cut.right, cut.bottom, sb, sp.getInt("w", Geo.W0), sp.getInt("iw", Geo.IW0), sp.getInt("h", Geo.H0), sp.getInt("x", 0), sp.getInt("y", 0));
-        screen = b.width() + "x" + b.height() + " d=" + d + " вырез=" + cut.toShortString() + " строка=" + sb + " форма=" + shape;
+        String was = screen; screen = b.width() + "x" + b.height() + " d=" + d + " вырез=" + cut.toShortString() + " строка=" + sb + " форма=" + shape; if (!screen.equals(was)) Journal.add("экран " + screen + ", камера " + g.kind);
         v.cam = g.cam; v.cy = g.cy; v.ch = g.ch; v.idleW = g.idleW; v.cwBase = g.cwBase; v.expW = g.expW; v.cellPx = g.cell; lp.x = Math.round(g.x);
         v.idle = sp.getBoolean("idle", true); v.iphone = sp.getBoolean("iphone", false); v.bar = sp.getInt("bar", 0);
     }
     /** На телефоне боком остров прячем, на планшетах и раскладушках он остаётся. */
     boolean sideways() { Configuration c = getResources().getConfiguration(); return c.orientation == Configuration.ORIENTATION_LANDSCAPE && c.smallestScreenWidthDp < 600; }
-    @Override public void onSharedPreferenceChanged(SharedPreferences s, String k) { config(); update(); if (idle != null && ("fx".equals(k) || "master".equals(k))) idle.touch(); }
+    @Override public void onSharedPreferenceChanged(SharedPreferences s, String k) { if (k != null && !k.equals("fxt")) { dirty.add(k); ui.removeCallbacks(changed); ui.postDelayed(changed, 1500); } config(); update(); if (idle != null && ("fx".equals(k) || "master".equals(k))) idle.touch(); }
     @Override public void onConfigurationChanged(Configuration c) { if (v != null) { v.d = getResources().getDisplayMetrics().density; config(); update(); ui.postDelayed(() -> { if (v != null) { config(); update(); } }, 1500); } } // строка состояния обновляется чуть позже
 
+    final Set<String> dirty = new TreeSet<>(); final Runnable changed = () -> { StringBuilder o = new StringBuilder("настройки:"); for (String k : dirty) o.append(' ').append(k).append('=').append(sp.getAll().get(k)); dirty.clear(); Journal.add(o.toString()); };
     boolean on(String k) { return sp.getBoolean(k, true); }
     List<Act> acts() {
         List<Act> l = new ArrayList<>(); boolean locked = getSystemService(KeyguardManager.class).isKeyguardLocked();
@@ -86,11 +87,12 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     }
     static final String HEADS = "heads_up_notifications_enabled";
     /** Всплывающие уведомления Android прячем, только пока остров сам их показывает. Если переключатель не трогали, настройку не меняем. */
+    boolean denied;
     void popups(boolean alive) {
         if (!sp.contains("heads")) return;
         boolean land = sideways();
         int want = alive && on("master") && on("notif") && !land && Hub.notif != null && !on("heads") ? 0 : 1;
-        try { if (android.provider.Settings.Global.getInt(getContentResolver(), HEADS, 1) != want) android.provider.Settings.Global.putInt(getContentResolver(), HEADS, want); } catch (SecurityException ignored) {}
+        try { if (android.provider.Settings.Global.getInt(getContentResolver(), HEADS, 1) != want) { android.provider.Settings.Global.putInt(getContentResolver(), HEADS, want); Journal.add("всплывающие Android: " + (want == 1 ? "показаны" : "скрыты")); } } catch (SecurityException e) { if (!denied) Journal.add("всплывающие Android скрыть нельзя: нет разрешения"); denied = true; }
     }
     void update() {
         if (v == null) return;
@@ -113,8 +115,10 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     /** Проверка через adb: dumpsys activity service io.github.astralefae.openisle/.IslandService buds */
     @Override protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter o, String[] args) {
         List<String> l = args == null ? new ArrayList<>() : Arrays.asList(args);
+        if (l.contains("log")) { o.print(Journal.read()); return; }
+        if (l.contains("report")) { o.print(Report.build(this, new ArrayList<>(), "", Journal.read())); return; }
         if (l.contains("fx")) { // dumpsys … fx [on|off] [номер сценки] [show]
-            ui.post(() -> { if (l.contains("on") || l.contains("off")) sp.edit().putBoolean("fx", l.contains("on")).apply(); for (int i = 0; i <= Scene.N; i++) if (l.contains("" + i)) sp.edit().putInt("fxn", i).apply(); if (l.contains("show")) idle.preview(); });
+            ui.post(() -> { if (l.contains("on") || l.contains("off")) sp.edit().putBoolean("fx", l.contains("on")).apply(); int k = -1; for (int i = 0; i <= Scene.N; i++) if (l.contains("" + i)) k = i; if (l.contains("show")) idle.preview(k); else if (k >= 0) sp.edit().putInt("fxn", k).apply(); }); // show выбор не сохраняет
             o.println("эффекты=" + sp.getBoolean("fx", false) + " сценка=" + sp.getInt("fxn", 0) + " показана=" + v.scene + " таймаут=" + Idle.timeout(this) + " датчик=" + idle.listening + " свободен=" + idle.free() + " касание=" + (SystemClock.uptimeMillis() - idle.touched) / 1000 + "с тряска=" + idle.shake + " медиа=" + idle.media() + " причина=" + idle.why + " ждёт=" + idle.ui.hasCallbacks(idle.check)); return;
         }
         if (l.contains("player")) { ui.post(this::showPlayer); return; }
@@ -133,7 +137,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         ui.post(sys::show);
     }
     /** Входящий звонок, будильник: показать главным и раскрыть. */
-    void urgent(Act a) { chosen = a.key; Hub.flash = null; update(); if (v != null && v.cur == a) v.expand(true, a.ring ? 180000 : 30000); }
+    void urgent(Act a) { chosen = a.key; Hub.flash = null; update(); boolean ok = v != null && v.cur == a; Journal.add((a.ring ? "входящий: " : "будильник: ") + (ok ? "карточка раскрыта" : "карточка не показана")); if (ok) v.expand(true, a.ring ? 180000 : 30000); }
     /** Ответили на звонок: карточка больше не нужна. */
     void answered(String key) { if (v != null && v.want && v.cur != null && v.cur.key.equals(key)) v.expand(false); }
     /** Входящий на разблокированном экране не сворачиваем от касания мимо, чтобы «Ответить» не пропало. Убрать можно смахиванием вверх. */
@@ -221,7 +225,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
             if (pi != null) {
                 pi.send(this, 0, null, null, null, null, launch());
             } else if (a.mc != null) { Intent i = getPackageManager().getLaunchIntentForPackage(a.mc.getPackageName()); if (i != null) startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-        } catch (Exception ignored) {}
+        } catch (Exception e) { Journal.error("открыть событие", e); }
         if (a.type == Act.NOTIF) { Hub.flash = null; update(); }
     }
     @Override public void nextAct() {
@@ -239,7 +243,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
     @Override public void onInterrupt() {}
     @Override public void onDestroy() {
-        if (sp != null) popups(false);
+        Journal.add("остров остановлен"); if (sp != null) popups(false);
         Hub.island = null; ui.removeCallbacksAndMessages(null);
         if (v != null) { sys.stop(); idle.stop(); sys.am.unregisterAudioPlaybackCallback(idle.sound); Hub.system.clear(); unregisterReceiver(rx); sp.unregisterOnSharedPreferenceChangeListener(this); wm.removeView(v); v = null; }
         super.onDestroy();

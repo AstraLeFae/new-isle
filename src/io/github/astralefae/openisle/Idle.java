@@ -51,7 +51,8 @@ final class Idle implements SensorEventListener {
     }
     void next() { if (s.v != null && s.v.scene >= 0 && !preview) show(-1); }
     /** Показ из настроек: 10 секунд, без ожидания. */
-    void preview() { if (s.v == null || !s.v.awake || !s.on("master")) return; stop(); s.v.expand(false); preview = true; show(-1); ui.postDelayed(end, 10000); }
+    void preview() { preview(-1); }
+    void preview(int k) { if (s.v == null || !s.v.awake || !s.on("master")) return; stop(); s.v.expand(false); preview = true; show(k); ui.postDelayed(end, 10000); }
     void stop() { boolean p = preview; preview = false; ui.removeCallbacks(check); ui.removeCallbacks(end); ui.removeCallbacks(next); listen(false); if (s.v != null) s.v.setScene(-1); if (p && enabled()) ui.postDelayed(check, WAIT); }
     /** Экран погас, событие раскрыто или показан замок. */
     void sync() { if (s.v != null && s.v.scene >= 0 && (!free() || !preview && media())) touch(); }

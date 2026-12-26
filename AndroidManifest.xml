@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.astralefae.openisle"
-    android:versionCode="23" android:versionName="3.2">
+    android:versionCode="24" android:versionName="3.3">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
     <!-- Только для переключателей Now Bar и всплывающих уведомлений; действует, лишь если выдано через adb -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
@@ -8,11 +8,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <!-- Намеренно нет INTERNET: данные не могут покинуть телефон -->
     <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
-    <application android:label="@string/app" android:icon="@drawable/icon" android:allowBackup="false"
+    <application android:name=".App" android:label="@string/app" android:icon="@drawable/icon" android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".ReportActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <provider android:name=".ReportFile" android:authorities="io.github.astralefae.openisle.report" android:exported="false" android:grantUriPermissions="true"/>
         <service android:name=".IslandService" android:exported="true" android:label="@string/app"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

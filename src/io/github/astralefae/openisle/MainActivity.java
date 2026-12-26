@@ -10,16 +10,11 @@ import android.view.*;
 import android.widget.*;
 
 /** Экран настроек. */
-public class MainActivity extends Activity {
-    LinearLayout box; SharedPreferences sp; float d; TextView st1, st2, st3;
+public class MainActivity extends Page {
+    TextView st1, st2, st3;
     @Override protected void onCreate(Bundle b) {
-        super.onCreate(b); sp = Hub.prefs(this); d = getResources().getDisplayMetrics().density;
-        had = Sys.allowed(this); box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
-        ScrollView sv = new ScrollView(this); sv.setBackgroundColor(0xFF0B0C10); sv.setClipToPadding(false); sv.addView(box);
-        sv.setOnApplyWindowInsetsListener((v, i) -> { Insets s = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); v.setPadding(px(16) + s.left, s.top + px(150), px(16) + s.right, s.bottom + px(24)); return i; });
-        setContentView(sv);
-        getWindow().getInsetsController().setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
-        text(box, "Open Isle", 30, 0xFFFFFFFF, true); text(box, "Без интернета и рекламы. Все данные остаются на телефоне.", 14, 0xFF9AA0AE, false);
+        super.onCreate(b); had = Sys.allowed(this); page(150);
+        text(box, "Open Isle", 30, 0xFFFFFFFF, true); text(box, "Без интернета и рекламы. Сам ничего никуда не отправляет.", 14, 0xFF9AA0AE, false);
         LinearLayout c = card("Главный переключатель"); master(c);
         c = card("Доступы");
         st1 = link(c, () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -28,6 +23,10 @@ public class MainActivity extends Activity {
             if (Sys.allowed(this) || sp.getBoolean("asked", false) && !shouldShowRequestPermissionRationale(android.Manifest.permission.BLUETOOTH_CONNECT)) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
             else { sp.edit().putBoolean("asked", true).apply(); requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT}, 1); }
         });
+        c = card("Если что-то не так");
+        TextView h = link(c, this::details); h.setText("Не включаются специальные возможности  ›"); text(c, "В сведениях о приложении нажмите ⋮ и «Разрешить ограниченные настройки». Название может отличаться.", 14, 0xFFB8BCC8, false);
+        h = link(c, this::details); h.setText("Остров пропадает сам  ›"); text(c, Report.tips() + " Названия пунктов могут отличаться.", 14, 0xFFB8BCC8, false);
+        h = link(c, () -> startActivity(new Intent(this, ReportActivity.class))); h.setText("Отчёт о проблеме для разработчика  ›"); h.setTextColor(0xFF7CF5C4);
         c = card("Проверка"); TextView demo = link(c, () -> { if (Hub.island != null) Hub.island.demo(); else Toast.makeText(this, "Сначала включите специальные возможности", Toast.LENGTH_LONG).show(); });
         demo.setText("▶  Показать все анимации");
         c = card("Размер и положение");
@@ -122,34 +121,5 @@ public class MainActivity extends Activity {
         text(l, "Выключите, чтобы вернуть обычный Android: остров исчезнет, " + (Sys.samsung(this) ? "Now Bar от Samsung и " : "") + "всплывающие уведомления появятся. Настройки сохранятся.", 14, 0xFFB8BCC8, false);
         back = link(l, this::openStyle);
     }
-    /** Цвета задаём сами: системные на чёрном фоне не видны. */
-    Switch toggle() {
-        Switch s = new Switch(this); int[][] st = {{android.R.attr.state_checked}, {}};
-        s.setThumbTintList(new ColorStateList(st, new int[]{0xFFFFFFFF, 0xFFB8BCC8})); s.setTrackTintList(new ColorStateList(st, new int[]{0xFF2FBF8F, 0xFF4A4E5A})); s.setTrackTintMode(PorterDuff.Mode.SRC_IN); return s;
-    }
-    int px(float v) { return Math.round(v * d); }
-    LinearLayout card(String t) {
-        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(px(18), px(14), px(18), px(14));
-        GradientDrawable g = new GradientDrawable(); g.setColor(0xFF171920); g.setCornerRadius(px(24)); l.setBackground(g);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = px(14); box.addView(l, p);
-        text(l, t, 13, 0xFF9AA0AE, true); return l;
-    }
-    TextView text(LinearLayout l, String s, int size, int color, boolean bold) {
-        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); t.setPadding(0, px(4), 0, px(4)); t.setLineSpacing(px(3), 1);
-        if (bold) t.setTypeface(Typeface.create(Typeface.DEFAULT, 700, false)); l.addView(t); return t;
-    }
-    TextView link(LinearLayout l, Runnable r) { TextView t = text(l, "", 16, 0xFFFFFFFF, false); t.setMinHeight(px(48)); t.setGravity(Gravity.CENTER_VERTICAL); t.setOnClickListener(v -> r.run()); return t; }
-    void slide(LinearLayout l, String name, String k, int min, int max, int def) {
-        TextView t = text(l, "", 15, 0xFFFFFFFF, false); SeekBar s = new SeekBar(this); s.setMin(min); s.setMax(max); s.setProgress(sp.getInt(k, def)); t.setText(name + ": " + s.getProgress());
-        s.setProgressTintList(ColorStateList.valueOf(0xFF7CF5C4)); s.setThumbTintList(ColorStateList.valueOf(0xFF7CF5C4)); s.setContentDescription(name);
-        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int v, boolean u) { t.setText(name + ": " + v); if (u) sp.edit().putInt(k, v).apply(); }
-            public void onStartTrackingTouch(SeekBar b) {} public void onStopTrackingTouch(SeekBar b) {} });
-        l.addView(s, new LinearLayout.LayoutParams(-1, px(40)));
-    }
-    void sw(LinearLayout l, String name, String k) { sw(l, name, k, true); }
-    void sw(LinearLayout l, String name, String k, boolean def) {
-        Switch s = toggle(); s.setText(name); s.setTextSize(16); s.setTextColor(0xFFFFFFFF); s.setMinHeight(px(48)); s.setChecked(sp.getBoolean(k, def));
-        s.setOnCheckedChangeListener((v, on) -> sp.edit().putBoolean(k, on).apply()); l.addView(s, new LinearLayout.LayoutParams(-1, -2));
-    }
+    void details() { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); }
 }

@@ -9,20 +9,20 @@ import android.os.*;
 import android.service.notification.*;
 import java.util.*;
 
-/** Музыка и уведомления. Ничего не сохраняет и никуда не отправляет. */
+/** Музыка и уведомления. Тексты нигде не сохраняет и никуда не отправляет: в журнал идёт только вид события. */
 public class NotifService extends NotificationListenerService {
     MediaSessionManager msm; final Map<MediaController, MediaController.Callback> cbs = new HashMap<>();
     Bitmap rawArt, art; int artColor; final Map<String, Bitmap> icons = new HashMap<>();
     final MediaSessionManager.OnActiveSessionsChangedListener sl = this::sessions;
 
     @Override public void onListenerConnected() {
-        Hub.notif = this; msm = getSystemService(MediaSessionManager.class); ComponentName me = new ComponentName(this, NotifService.class);
-        try { msm.removeOnActiveSessionsChangedListener(sl); msm.addOnActiveSessionsChangedListener(sl, me); sessions(msm.getActiveSessions(me)); } catch (SecurityException ignored) {}
+        Journal.add("доступ к уведомлениям подключён"); Hub.notif = this; msm = getSystemService(MediaSessionManager.class); ComponentName me = new ComponentName(this, NotifService.class);
+        try { msm.removeOnActiveSessionsChangedListener(sl); msm.addOnActiveSessionsChangedListener(sl, me); sessions(msm.getActiveSessions(me)); } catch (SecurityException e) { Journal.error("плеер", e); }
         Hub.ongoing.clear();
-        try { for (StatusBarNotification s : getActiveNotifications()) handle(s, null); } catch (Exception ignored) {}
+        try { for (StatusBarNotification s : getActiveNotifications()) handle(s, null); } catch (Exception e) { Journal.error("список уведомлений", e); }
         Hub.changed();
     }
-    @Override public void onListenerDisconnected() { clear(); }
+    @Override public void onListenerDisconnected() { Journal.add("доступ к уведомлениям отключён"); clear(); }
     @Override public void onDestroy() { clear(); super.onDestroy(); }
     void clear() {
         if (msm != null) msm.removeOnActiveSessionsChangedListener(sl);
@@ -67,7 +67,7 @@ public class NotifService extends NotificationListenerService {
         }
         boolean was = Hub.media != null && Hub.media.playing;
         if (!a.playing && was) Hub.pausedAt = System.currentTimeMillis();
-        Hub.media = a.playing || !a.title.isEmpty() ? a : null; Hub.changed();
+        boolean had = Hub.media != null; Hub.media = a.playing || !a.title.isEmpty() ? a : null; if (!had && Hub.media != null) Journal.add("плеер появился"); Hub.changed();
     }
     static Bitmap fit(Bitmap b) {
         if (b.getConfig() == Bitmap.Config.HARDWARE) b = b.copy(Bitmap.Config.ARGB_8888, false);
@@ -78,7 +78,7 @@ public class NotifService extends NotificationListenerService {
     // ---------- уведомления ----------
     @Override public void onNotificationPosted(StatusBarNotification s, RankingMap m) { Sys.rescue(this); handle(s, m); Hub.changed(); }
     @Override public void onNotificationRemoved(StatusBarNotification s) {
-        Hub.ongoing.remove(s.getKey()); totals.remove(s.getKey());
+        Act was = Hub.ongoing.remove(s.getKey()); if (was != null) Journal.add(kind(was) + ": закончилось"); totals.remove(s.getKey());
         if (Hub.flash != null && Hub.flash.key.equals(s.getKey())) Hub.flash = null;
         Hub.changed();
     }
@@ -122,8 +122,10 @@ public class NotifService extends NotificationListenerService {
         if (samsung && !chrono) samsungClock(a, n, x);
         if (chip.isEmpty() && max > 0 && !ind) a.chip = Math.round(100f * prog / max) + "%";
         if (n.actions != null) for (Notification.Action t : n.actions) if (t.actionIntent != null && t.getRemoteInputs() == null && a.btns.size() < 3) a.btns.add(btn(t, a));
-        if (live) { Act was = Hub.ongoing.put(a.key, a); boolean first = was == null; if (was != null && was.ring && !a.ring && Hub.island != null) Hub.island.answered(a.key); if (first && urgent && Hub.island != null) Hub.island.urgent(a); } else { Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
+        if (live) { Act was = Hub.ongoing.put(a.key, a); boolean first = was == null; if (first || was.ring != a.ring) Journal.add(kind(a) + ": началось, кнопок " + a.btns.size()); if (was != null && was.ring && !a.ring && Hub.island != null) Hub.island.answered(a.key); if (first && urgent && Hub.island != null) Hub.island.urgent(a); } else { Journal.add("уведомление показано"); Hub.flash(a, 4500); if (Hub.island != null && Hub.island.sp.getBoolean("peek", false)) Hub.island.peek(a); }
     }
+    /** Вид события для журнала, без текста и названия приложения. */
+    static String kind(Act a) { return a.ring ? "входящий звонок" : a.call ? "звонок" : a.max > 0 || a.indet ? "загрузка" : a.chrono ? "таймер" : "событие"; }
     final Map<String, Long> totals = new HashMap<>();
     /** Часы Samsung кладут время в свой блок RemoteViews: достаём из него Chronometer. */
     void samsungClock(Act a, Notification n, Bundle x) {
@@ -137,7 +139,7 @@ public class NotifService extends NotificationListenerService {
             if (paused) { a.chip = Act.time(Math.abs(left)); if (a.text.isEmpty()) a.text = "Пауза"; }
             else { a.chrono = true; a.when = System.currentTimeMillis() + left; if (a.down) { a.total = Math.max(left, totals.getOrDefault(a.key, 0L)); totals.put(a.key, a.total); } }
             int col = x.getInt("android.ongoingActivityNoti.chipBgColor"); if (col != 0) { float[] h = new float[3]; Color.colorToHSV(col, h); h[2] = Math.max(h[2], .95f); a.color = Color.HSVToColor(h); }
-        } catch (Exception e) { android.util.Log.w("Island", "Часы: " + e); }
+        } catch (Exception e) { android.util.Log.w("Island", "Часы: " + e); Journal.error("часы Samsung", e); }
     }
     static android.widget.Chronometer find(android.view.View v) {
         if (v instanceof android.widget.Chronometer) return (android.widget.Chronometer) v;
@@ -148,7 +150,7 @@ public class NotifService extends NotificationListenerService {
         String s = str(t.title), l = s.toLowerCase(Locale.ROOT); int c = a.color;
         if (a.call) for (String w : new String[]{"отклон", "заверш", "сброс", "decline", "hang", "end", "reject"}) if (l.contains(w)) c = Act.RED;
         PendingIntent pi = t.actionIntent;
-        return new Act.Btn(s, c, () -> { try { pi.send(null, 0, null, null, null, null, IslandService.launch()); } catch (Exception ignored) {} });
+        return new Act.Btn(s, c, () -> { try { pi.send(null, 0, null, null, null, null, IslandService.launch()); Journal.add(kind(a) + ": нажата кнопка"); } catch (Exception e) { Journal.error("кнопка события", e); } });
     }
     final Set<String> seen = Collections.newSetFromMap(new LinkedHashMap<String, Boolean>() { @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> e) { return size() > 200; } });
     String label(String pkg) { try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { return ""; } }
