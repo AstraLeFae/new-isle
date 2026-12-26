@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
     }
     /** Выбор полосы трека; после выбора остров сразу показывает плеер. */
     void player(LinearLayout l) {
-        RadioGroup g = new RadioGroup(this); String[] n = {"Волна с чёрточкой, как в шторке Android", "Ровная полоса, как у iPhone", "Столбики, как у голосовых", "Волна с кружком (прежняя)"};
+        RadioGroup g = new RadioGroup(this); String[] n = {"Переливы, как в шторке Samsung", "Ровная полоса, как у iPhone", "Столбики, как у голосовых", "Волна с кружком (прежняя)", "Волна с чёрточкой, как в чистом Android"};
         for (int i = 0; i < n.length; i++) {
             RadioButton b = new RadioButton(this); b.setId(i + 1); b.setText(n[i]); b.setTextSize(16); b.setTextColor(0xFFFFFFFF); b.setMinHeight(px(48)); b.setButtonTintList(ColorStateList.valueOf(0xFF7CF5C4)); final int k = i;
             b.setOnClickListener(v -> { sp.edit().putInt("bar", k).apply(); ((ScrollView) box.getParent()).smoothScrollTo(0, Math.max(0, l.getTop() - px(36))); if (Hub.island != null) Hub.island.showPlayer(); }); g.addView(b, new RadioGroup.LayoutParams(-1, -2));

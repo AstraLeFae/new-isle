@@ -282,10 +282,11 @@ final class IslandView extends View {
         q.set(x - rad, y - rad, x + rad, y + rad); p.setColor(alpha(color, al)); c.drawArc(q, -90, 360 * sat(f), false, p);
         p.setStyle(Paint.Style.FILL);
     }
-    /** Полоса трека, вид выбирается в настройках: 0 как в шторке Android, 1 как у iPhone, 2 столбики, 3 прежняя волна. */
+    /** Полоса трека, вид выбирается в настройках: 0 переливы как в шторке One UI, 1 как у iPhone, 2 столбики, 3 прежняя волна, 4 волна с чёрточкой. */
     int bar;
     void wave(Canvas c, float x0, float x1, float y, float f, int color, float al, boolean live, int seed) {
         boolean drag = live && seek >= 0; float xs = lerp(x0, x1, f), on = sat(eq.x) * (drag ? .3f : 1); int rest = alpha(0xFFFFFFFF, .22f * al), done = alpha(color, al);
+        if (bar == 0) { flow(c, x0, x1, xs, y, color, al, on, drag); return; }
         if (bar == 1) {
             float hh = dp(drag ? 5.5f : 3.5f);
             q.set(x0, y - hh, x1, y + hh); p.setColor(rest); c.drawRoundRect(q, hh, hh, p);
@@ -303,7 +304,7 @@ final class IslandView extends View {
             return;
         }
         p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); path.rewind();
-        if (bar == 0) {
+        if (bar == 4) {
             // волна затухает по обе стороны от бегунка, сам бегунок: вертикальная чёрточка
             float len = dp(20), amp = dp(2) * on, ph = SystemClock.uptimeMillis() / 1000f * dp(12) % len, half = len * .75f; p.setStrokeWidth(dp(2.4f));
             for (float x = x0; x <= x1; x += dp(1)) {
@@ -321,6 +322,34 @@ final class IslandView extends View {
         for (float x = x0; x < xs; x += dp(1.5f)) path.lineTo(x, y + amp * (float) Math.sin((x - x0) / len - t) * sat((xs - x) / dp(10)));
         path.lineTo(xs, y); p.setColor(done); c.drawPath(path, p);
         p.setStyle(Paint.Style.FILL); c.drawCircle(xs, y, dp(drag ? 8 : 5.5f), p);
+    }
+    static int tone(int c, float hue, float white) {
+        float[] z = new float[3]; Color.colorToHSV(c, z); z[0] = (z[0] + hue + 360) % 360; int k = Color.HSVToColor(z);
+        return Color.rgb((int) lerp(Color.red(k), 255, white), (int) lerp(Color.green(k), 255, white), (int) lerp(Color.blue(k), 255, white));
+    }
+    // горбы переливов: скорость, сдвиг, ширина, высота, оттенок, доля белого, плотность
+    static final float[][] FLOW = {{.105f, .10f, .17f, 1f, 0, 0, .95f}, {.150f, .55f, .12f, .72f, -18, .1f, .8f}, {.125f, .80f, .15f, .8f, 14, .15f, .55f},
+        {.170f, .30f, .13f, .62f, -24, .5f, .7f}, {.115f, .02f, .15f, .74f, 0, .68f, .75f}, {.140f, .47f, .14f, .6f, 8, .75f, .6f}};
+    void flow(Canvas c, float x0, float x1, float xs, float y, int color, float al, float on, boolean drag) {
+        float hh = dp(2.5f), rad = dp(drag ? 9.5f : 8), t = SystemClock.uptimeMillis() / 1000f, len = xs - x0;
+        p.setStyle(Paint.Style.FILL);
+        if (xs + rad + dp(3) < x1) { p.setColor(alpha(0xFFFFFFFF, .32f * al)); q.set(xs + rad + dp(3), y - hh, x1, y + hh); c.drawRoundRect(q, hh, hh, p); }
+        if (on > .01f && len > dp(12)) {
+            float high = dp(11) * on * Math.min(1, len / dp(90)), step = Math.max(dp(1.5f), len / 90);
+            for (float[] w : FLOW) {
+                float u0 = (t * w[0] + w[1]) % 1, a = high * w[3] * (float) Math.sin(Math.PI * u0);
+                path.rewind(); path.moveTo(x0, y);
+                for (float x = x0; x < xs; x += step) {
+                    float u = (x - x0) / len, z = (u - u0) / w[2], edge = Math.min(1, Math.min(u, 1 - u) * 5);
+                    path.lineTo(x, y - hh * .8f * Math.min(1, u * 12) - a * edge * edge * (3 - 2 * edge) * (float) Math.exp(-z * z));
+                }
+                path.lineTo(xs, y); path.close(); p.setColor(alpha(tone(color, w[4], w[5]), w[6] * al)); c.drawPath(path, p);
+            }
+        }
+        p.setColor(alpha(color, al)); q.set(x0, y - hh, Math.max(x0 + 2 * hh, xs), y + hh); c.drawRoundRect(q, hh, hh, p);
+        float gl = rad * (1.75f + .1f * on * (float) Math.sin(t * 2.4f));
+        p.setShader(new RadialGradient(xs, y, gl, new int[]{alpha(color, .85f * al), alpha(color, .6f * al), alpha(color, 0)}, new float[]{0, .5f, 1}, Shader.TileMode.CLAMP)); c.drawCircle(xs, y, gl, p); p.setShader(null);
+        p.setColor(alpha(0xFFFFFFFF, al)); c.drawCircle(xs, y, rad, p); p.setColor(alpha(color, al)); c.drawCircle(xs, y, rad - dp(2), p);
     }
     /** Значок сообщения: облачко с тремя точками. */
     void bubble(Canvas c, float x, float y, float s, int color) {
