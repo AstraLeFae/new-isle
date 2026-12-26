@@ -212,7 +212,7 @@ final class IslandView extends View {
         if (a.type == Act.MEDIA) {
             float y = T + dp(120), f = a.dur > 0 ? a.position() / (float) a.dur : 0;
             if (live && seek >= 0) f = seek;
-            wave(c, x, rr, y, sat(f), a.color, al, live);
+            wave(c, x, rr, y, sat(f), a.color, al, live, a.title.hashCode() & 0xFFFF);
             if (a.dur > 0) {
                 text(c, Act.time((long) (f * a.dur)), x, y + dp(15), 11, med, alpha(0xFF9AA0AE, al), Paint.Align.LEFT, dp(70), false);
                 text(c, Act.time(a.dur), rr, y + dp(15), 11, med, alpha(0xFF9AA0AE, al), Paint.Align.RIGHT, dp(70), false);
@@ -282,15 +282,45 @@ final class IslandView extends View {
         q.set(x - rad, y - rad, x + rad, y + rad); p.setColor(alpha(color, al)); c.drawArc(q, -90, 360 * sat(f), false, p);
         p.setStyle(Paint.Style.FILL);
     }
-    /** Полоса трека: сыгранная часть бежит волной, на паузе выпрямляется. */
-    void wave(Canvas c, float x0, float x1, float y, float f, int color, float al, boolean live) {
-        float xs = lerp(x0, x1, f), amp = dp(2.6f) * sat(eq.x) * (live && seek >= 0 ? .3f : 1), t = SystemClock.uptimeMillis() / 170f, len = dp(5.2f);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeWidth(dp(3.4f));
-        p.setColor(alpha(0xFFFFFFFF, .18f * al)); c.drawLine(Math.min(x1, xs + dp(5)), y, x1, y, p);
-        path.rewind(); path.moveTo(x0, y + amp * (float) Math.sin(-t));
+    /** Полоса трека, вид выбирается в настройках: 0 как в шторке Android, 1 как у iPhone, 2 столбики, 3 прежняя волна. */
+    int bar;
+    void wave(Canvas c, float x0, float x1, float y, float f, int color, float al, boolean live, int seed) {
+        boolean drag = live && seek >= 0; float xs = lerp(x0, x1, f), on = sat(eq.x) * (drag ? .3f : 1); int rest = alpha(0xFFFFFFFF, .22f * al), done = alpha(color, al);
+        if (bar == 1) {
+            float hh = dp(drag ? 5.5f : 3.5f);
+            q.set(x0, y - hh, x1, y + hh); p.setColor(rest); c.drawRoundRect(q, hh, hh, p);
+            c.save(); path.rewind(); path.addRoundRect(q, hh, hh, Path.Direction.CW); c.clipPath(path); p.setColor(done); c.drawRect(x0, y - hh, xs, y + hh, p); c.restore();
+            return;
+        }
+        if (bar == 2) {
+            float step = dp(5), bw = dp(2.8f), t = SystemClock.uptimeMillis() / 1000f; int n = (int) ((x1 - x0) / step);
+            step = (x1 - x0 - bw) / (n - 1);
+            for (int i = 0; i < n; i++) {
+                float z = (float) Math.abs(Math.sin(i * 12.9898 + seed % 997) * 43758.5453) % 1, bx = x0 + bw / 2 + i * step, k = 1 + .22f * on * (float) Math.sin(t * 5 + i * .8f);
+                float hh = dp(2 + 7 * z * (.55f + .45f * (float) Math.sin(i * .37f + seed % 31)) ) * (bx <= xs ? k : 1) * (drag ? 1.15f : 1); hh = Math.max(bw / 2, Math.min(dp(10), hh));
+                q.set(bx - bw / 2, y - hh, bx + bw / 2, y + hh); p.setColor(bx <= xs ? done : rest); c.drawRoundRect(q, bw / 2, bw / 2, p);
+            }
+            return;
+        }
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); path.rewind();
+        if (bar == 0) {
+            // волна затухает по обе стороны от бегунка, сам бегунок: вертикальная чёрточка
+            float len = dp(20), amp = dp(2) * on, ph = SystemClock.uptimeMillis() / 1000f * dp(12) % len, half = len * .75f; p.setStrokeWidth(dp(2.4f));
+            for (float x = x0; x <= x1; x += dp(1)) {
+                float yy = y + amp * sat((xs + half - x) / (2 * half)) * (float) Math.cos((x - x0 - ph) / len * 2 * Math.PI);
+                if (x == x0) path.moveTo(x, yy); else path.lineTo(x, yy);
+            }
+            c.save(); c.clipRect(xs, y - dp(8), x1 + dp(3), y + dp(8)); p.setColor(rest); c.drawPath(path, p); c.restore();
+            c.save(); c.clipRect(x0 - dp(3), y - dp(8), xs, y + dp(8)); p.setColor(done); c.drawPath(path, p); c.restore();
+            p.setStyle(Paint.Style.FILL); float tw = dp(drag ? 3 : 2), th = dp(drag ? 10 : 8); q.set(xs - tw, y - th, xs + tw, y + th); c.drawRoundRect(q, tw, tw, p);
+            return;
+        }
+        float amp = dp(2.6f) * on, t = SystemClock.uptimeMillis() / 170f, len = dp(5.2f);
+        p.setStrokeWidth(dp(3.4f)); p.setColor(rest); c.drawLine(Math.min(x1, xs + dp(5)), y, x1, y, p);
+        path.moveTo(x0, y + amp * (float) Math.sin(-t));
         for (float x = x0; x < xs; x += dp(1.5f)) path.lineTo(x, y + amp * (float) Math.sin((x - x0) / len - t) * sat((xs - x) / dp(10)));
-        path.lineTo(xs, y); p.setColor(alpha(color, al)); c.drawPath(path, p);
-        p.setStyle(Paint.Style.FILL); c.drawCircle(xs, y, dp(live && seek >= 0 ? 8 : 5.5f), p);
+        path.lineTo(xs, y); p.setColor(done); c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL); c.drawCircle(xs, y, dp(drag ? 8 : 5.5f), p);
     }
     /** Значок сообщения: облачко с тремя точками. */
     void bubble(Canvas c, float x, float y, float s, int color) {

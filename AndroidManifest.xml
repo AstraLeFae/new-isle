@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.island"
-    android:versionCode="10" android:versionName="1.9">
+    android:versionCode="11" android:versionName="2.0">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36"/>
     <!-- Только для переключателя Now Bar; действует, лишь если выдано через adb -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
+    <!-- Заряд беспроводных наушников; спрашивается в настройках, без него всё остальное работает -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <!-- Намеренно нет INTERNET: данные не могут покинуть телефон -->
     <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
     <application android:label="@string/app" android:icon="@drawable/icon" android:allowBackup="false"

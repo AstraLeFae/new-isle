@@ -44,7 +44,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         v.cam = has ? cut.width() : 24 * d;
         v.cy = (has ? cut.bottom * .58f : 22 * d) + sp.getInt("y", 0) * d / 2;
         v.ch = sp.getInt("h", 34) * d; v.idleW = sp.getInt("iw", 92) * d; v.cwBase = Math.min(140, sp.getInt("w", 122)) * d;
-        v.expW = Math.min(Math.min(b.width(), b.height()) - 8 * d, 420 * d); v.idle = sp.getBoolean("idle", true); v.iphone = sp.getBoolean("iphone", false);
+        v.expW = Math.min(Math.min(b.width(), b.height()) - 8 * d, 420 * d); v.idle = sp.getBoolean("idle", true); v.iphone = sp.getBoolean("iphone", false); v.bar = sp.getInt("bar", 0);
         lp.x = Math.round((has ? cut.exactCenterX() - b.width() / 2f : 0) + sp.getInt("x", 0) * d / 2);
     }
     @Override public void onSharedPreferenceChanged(SharedPreferences s, String k) { config(); update(); }
@@ -131,7 +131,7 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
         long t = 0;
         at(t, () -> { lockDemo = true; lock(1, false); }); at(t + 900, () -> lock(2, true)); at(t + 1900, () -> { lock(0, false); lockDemo = false; });
         at(t += 2000, () -> info(Act.MUTE, "Без звука", "", "Тихо", Act.RED, 2200));
-        at(t += 2500, () -> info(Act.PHONES, "Наушники", "Подключены", "✓", Act.GREEN, 2200));
+        at(t += 2500, () -> info(Act.PHONES, "Наушники", "Заряд 87%", "87%", Act.GREEN, 2200));
         at(t += 2500, this::charge);
         at(t += 2500, () -> { Act a = new Act("demo", Act.NOTIF); a.app = "Остров"; a.title = "Привет!"; a.text = "Так выглядит уведомление"; a.color = Act.VIOLET; a.icon = own(); Hub.flash(a, 5000); });
         at(t += 1500, () -> v.expand(true)); at(t += 2500, () -> v.expand(false));
@@ -143,6 +143,15 @@ public class IslandService extends AccessibilityService implements IslandView.Ho
             chosen = "demo2"; update(); });
         at(t += 2500, () -> v.expand(true)); at(t += 2500, () -> v.expand(false)); at(t += 1000, () -> select("demo3"));
         at(t += 2500, () -> { Hub.ongoing.remove("demo2"); Hub.ongoing.remove("demo3"); update(); });
+    }
+    /** Показать плеер после выбора вида полосы: настоящий, если музыка играет, иначе пример. */
+    void showPlayer() {
+        if (v == null || !on("master")) return;
+        if (Hub.media != null && Hub.media.playing && on("media")) { Hub.flash = null; chosen = "media"; update(); if (v.cur == Hub.media) { v.expand(true, 5000); return; } }
+        if (Hub.flash == null || !Hub.flash.key.equals("player")) {
+            Act a = new Act("player", Act.MEDIA); a.app = "Пример"; a.title = "Название песни"; a.text = "Исполнитель"; a.playing = true; a.dur = 214000; a.pos = 86000; a.posAt = SystemClock.elapsedRealtime(); a.color = 0xFFFFD84D; a.icon = own(); Hub.flash(a, 5000);
+        }
+        v.expand(true, 5000);
     }
     void at(long ms, Runnable r) { ui.postDelayed(() -> { if (v != null) r.run(); }, ms); }
 

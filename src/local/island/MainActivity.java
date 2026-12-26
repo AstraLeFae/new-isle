@@ -11,7 +11,7 @@ import android.widget.*;
 
 /** Экран настроек. */
 public class MainActivity extends Activity {
-    LinearLayout box; SharedPreferences sp; float d; TextView st1, st2;
+    LinearLayout box; SharedPreferences sp; float d; TextView st1, st2, st3;
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); sp = Hub.prefs(this); d = getResources().getDisplayMetrics().density;
         box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
@@ -24,13 +24,18 @@ public class MainActivity extends Activity {
         c = card("Доступы");
         st1 = link(c, () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         st2 = link(c, () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(this, NotifService.class).flattenToString())));
+        st3 = link(c, () -> {
+            if (Sys.allowed(this) || sp.getBoolean("asked", false) && !shouldShowRequestPermissionRationale(android.Manifest.permission.BLUETOOTH_CONNECT)) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
+            else { sp.edit().putBoolean("asked", true).apply(); requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT}, 1); }
+        });
         c = card("Проверка"); TextView demo = link(c, () -> { if (Hub.island != null) Hub.island.demo(); else Toast.makeText(this, "Сначала включите специальные возможности", Toast.LENGTH_LONG).show(); });
         demo.setText("▶  Показать все анимации");
         c = card("Размер и положение");
         slide(c, "Ширина с событием", "w", 90, 140, 122); slide(c, "Ширина в покое", "iw", 50, 140, 92); slide(c, "Высота", "h", 24, 44, 34); slide(c, "Выше / ниже", "y", -30, 30, 0); slide(c, "Левее / правее", "x", -30, 30, 0);
         c = card("Что показывать");
         sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Сразу раскрывать уведомления", "peek", false); sw(c, "Зарядка", "charge");
-        sw(c, "Звук, режимы, наушники, батарея, фонарик", "sys"); sw(c, "Замочек при разблокировке", "unlock"); sw(c, "Точка: камера или микрофон заняты", "priv"); sw(c, "Второй пузырёк для двух событий", "bubble");
+        sw(c, "Звук, режимы, наушники, батарея, фонарик", "sys"); sw(c, "Заряд беспроводных наушников", "buds"); sw(c, "Замочек при разблокировке", "unlock"); sw(c, "Точка: камера или микрофон заняты", "priv"); sw(c, "Второй пузырёк для двух событий", "bubble");
+        c = card("Вид плеера"); player(c);
         c = card("Now Bar от Samsung"); nowBar(c);
         text(c, "Плашка Samsung слева у часов: музыка, таймеры, звонки. Если включить её вместе с островом, события будут видны дважды.", 14, 0xFFB8BCC8, false);
         c = card("Жесты"); sw(c, "Как у iPhone: нажатие открывает приложение, удержание раскрывает", "iphone", false);
@@ -41,6 +46,16 @@ public class MainActivity extends Activity {
         boolean a = Hub.island != null, n = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this, NotifService.class));
         st1.setText((a ? "✓  " : "○  ") + "Специальные возможности: рисовать остров"); st1.setTextColor(a ? 0xFF7CF5C4 : 0xFFFFB454);
         st2.setText((n ? "✓  " : "○  ") + "Доступ к уведомлениям: музыка и события"); st2.setTextColor(n ? 0xFF7CF5C4 : 0xFFFFB454);
+        boolean h = Sys.allowed(this); st3.setText((h ? "✓  " : "○  ") + "Устройства поблизости: заряд наушников"); st3.setTextColor(h ? 0xFF7CF5C4 : 0xFFFFB454);
+    }
+    /** Выбор полосы трека; после выбора остров сразу показывает плеер. */
+    void player(LinearLayout l) {
+        RadioGroup g = new RadioGroup(this); String[] n = {"Волна с чёрточкой, как в шторке Android", "Ровная полоса, как у iPhone", "Столбики, как у голосовых", "Волна с кружком (прежняя)"};
+        for (int i = 0; i < n.length; i++) {
+            RadioButton b = new RadioButton(this); b.setId(i + 1); b.setText(n[i]); b.setTextSize(16); b.setTextColor(0xFFFFFFFF); b.setMinHeight(px(48)); b.setButtonTintList(ColorStateList.valueOf(0xFF7CF5C4)); final int k = i;
+            b.setOnClickListener(v -> { sp.edit().putInt("bar", k).apply(); ((ScrollView) box.getParent()).smoothScrollTo(0, Math.max(0, l.getTop() - px(36))); if (Hub.island != null) Hub.island.showPlayer(); }); g.addView(b, new RadioGroup.LayoutParams(-1, -2));
+        }
+        g.check(sp.getInt("bar", 0) + 1); l.addView(g, new LinearLayout.LayoutParams(-1, -2));
     }
     static final String NOW_BAR = "quickstar_indicator_hide_ongoing_chip"; // вопреки названию: 1 = видна, 0 = скрыта
     boolean nowBarOn() {

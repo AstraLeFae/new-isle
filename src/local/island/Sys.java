@@ -1,6 +1,9 @@
 package local.island;
-import android.app.NotificationManager;
+import android.Manifest;
+import android.app.*;
+import android.bluetooth.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.hardware.camera2.CameraManager;
 import android.media.*;
 import android.os.*;
@@ -23,8 +26,45 @@ final class Sys {
             int t = d.getType(); if (!d.isSink()) continue;
             boolean bt = t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLE_SPEAKER;
             if (!bt && t != AudioDeviceInfo.TYPE_WIRED_HEADPHONES && t != AudioDeviceInfo.TYPE_WIRED_HEADSET && t != AudioDeviceInfo.TYPE_USB_HEADSET) continue;
+            ui.removeCallbacksAndMessages(BUDS);
             String n = bt && d.getProductName() != null ? d.getProductName().toString() : "Наушники";
-            s.info(Act.PHONES, n, on ? "Подключено" : "Отключено", on ? "✓" : "Откл", on ? Act.GREEN : 0xFFB8BCC8, 3000); return;
+            s.info(Act.PHONES, n, on ? "Подключено" : "Отключено", on ? "✓" : "Откл", on ? Act.GREEN : 0xFFB8BCC8, 3000);
+            if (bt && on) { Act shown = Hub.flash; for (long ms : new long[]{0, 1000, 2500, 5000, 9000}) ui.postDelayed(() -> connected(d, shown), BUDS, ms); } return;
+        }
+    }
+    // ---------- заряд беспроводных наушников ----------
+    static final Object BUDS = new Object(); static final long PAUSE = 10 * 60000; long budsAt = -PAUSE;
+    static boolean allowed(Context c) { return c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED; }
+    static boolean wireless(AudioDeviceInfo d) { int t = d.getType(); return d.isSink() && (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLE_HEADSET || t == AudioDeviceInfo.TYPE_BLE_SPEAKER); }
+    /** Проценты или -1, если наушники их не сообщают. */
+    int charge(AudioDeviceInfo d) {
+        if (!s.on("buds") || !allowed(s)) return -1;
+        try {
+            BluetoothAdapter b = s.getSystemService(BluetoothManager.class).getAdapter(); int byName = -1;
+            java.lang.reflect.Method m = BluetoothDevice.class.getMethod("getBatteryLevel"); // в открытом API этого нет
+            for (BluetoothDevice x : b.getBondedDevices()) {
+                int v = (Integer) m.invoke(x); if (v < 0 || v > 100) continue;
+                if (x.getAddress().equalsIgnoreCase(d.getAddress())) return v;
+                if (d.getProductName() != null && (d.getProductName().toString().equals(x.getName()) || d.getProductName().toString().equals(x.getAlias()))) byName = v;
+            }
+            return byName;
+        } catch (Exception e) { android.util.Log.w("Island", "заряд наушников: " + e); return -1; }
+    }
+    static int tint(int v) { return v <= 20 ? Act.RED : v <= 40 ? Act.AMBER : Act.GREEN; }
+    /** Наушники сообщают заряд не сразу: дописываем его в уже показанное событие или показываем отдельно. */
+    void connected(AudioDeviceInfo d, Act shown) {
+        int v = charge(d); if (v < 0) return;
+        ui.removeCallbacksAndMessages(BUDS); budsAt = SystemClock.elapsedRealtime();
+        if (Hub.flash == shown && shown != null) { shown.text = "Подключено, заряд " + v + "%"; shown.chip = v + "%"; shown.color = tint(v); Hub.flash(shown, 3000); }
+        else buds(d, v);
+    }
+    void buds(AudioDeviceInfo d, int v) { s.info(Act.PHONES, d.getProductName() == null ? "Наушники" : d.getProductName().toString(), "Заряд " + v + "%", v + "%", tint(v), 3000); }
+    /** После разблокировки, но не чаще раза в 10 минут. */
+    void unlocked(int tries) {
+        if (!s.on("sys") || !s.on("buds") || !s.on("master") || SystemClock.elapsedRealtime() - budsAt < PAUSE || s.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+        if (s.v == null || s.v.want || Hub.flash != null || s.v.lock > 0) { if (tries > 0) ui.postDelayed(() -> unlocked(tries - 1), BUDS, 2000); return; } // не перебиваем другое событие
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (wireless(d)) {
+            int v = charge(d); if (v >= 0) { budsAt = SystemClock.elapsedRealtime(); buds(d, v); return; }
         }
     }
     final AudioManager.AudioRecordingCallback rec = new AudioManager.AudioRecordingCallback() {
@@ -51,7 +91,7 @@ final class Sys {
         started = SystemClock.uptimeMillis(); am.registerAudioDeviceCallback(dev, ui); am.registerAudioRecordingCallback(rec, ui);
         cm.registerAvailabilityCallback(cam, ui); cm.registerTorchCallback(torch, ui);
     }
-    void stop() { am.unregisterAudioDeviceCallback(dev); am.unregisterAudioRecordingCallback(rec); cm.unregisterAvailabilityCallback(cam); cm.unregisterTorchCallback(torch); }
+    void stop() { ui.removeCallbacksAndMessages(BUDS); am.unregisterAudioDeviceCallback(dev); am.unregisterAudioRecordingCallback(rec); cm.unregisterAvailabilityCallback(cam); cm.unregisterTorchCallback(torch); }
 
     /** true, если обновлять остров дополнительно не нужно. */
     boolean event(Intent i, boolean initial) {
@@ -68,7 +108,8 @@ final class Sys {
                 return true;
             }
             case Intent.ACTION_POWER_CONNECTED: ui.postDelayed(s::charge, 600); return true;
-            case Intent.ACTION_USER_PRESENT: if (s.v != null && s.v.lock > 0) return false; // замок уже показан на экране блокировки
+            case Intent.ACTION_USER_PRESENT: ui.removeCallbacksAndMessages(BUDS); ui.postDelayed(() -> unlocked(3), BUDS, 1800);
+                if (s.v != null && s.v.lock > 0) return false; // замок уже показан на экране блокировки
                 if (s.on("unlock")) { s.info(Act.LOCK, "Разблокировано", "", "", Act.WHITE, 1500); return true; } return false;
             case NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED: {
                 if (initial || !on) return true; dndAt = SystemClock.uptimeMillis();
