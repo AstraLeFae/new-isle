@@ -158,7 +158,7 @@ final class IslandView extends View {
         if (F > .01f && art2 != null) {
             art2.draw(drawn, (SystemClock.uptimeMillis() - sceneAt) / 1000f); frame.setPixels(art2.px, 0, Scene.W, 0, 0, Scene.W, Scene.H);
             float fw = fxW(), y0 = top + ch + dp(1); q.set(cx - fw / 2, y0, cx + fw / 2, y0 + fxH());
-            c.save(); path.rewind(); path.addRoundRect(q, dp(19), dp(19), Path.Direction.CW); c.clipPath(path); pix.setAlpha((int) (255 * smooth(F * 1.6f - .6f))); c.drawBitmap(frame, null, q, pix); c.restore();
+            c.save(); path.rewind(); path.addRoundRect(q, dp(19), dp(19), Path.Direction.CW); c.clipPath(path); pix.setAlpha((int) (255 * smooth(F * 1.6f - .6f) * smooth((SystemClock.uptimeMillis() - sceneAt) / 700f))); c.drawBitmap(frame, null, q, pix); c.restore();
         }
         float m = sat(mix.x);
         if (prev != null && m < 1) layer(c, prev, 1 - smooth(m * 2), 1 - .15f * m, W, H, cx, false);

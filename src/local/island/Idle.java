@@ -11,7 +11,7 @@ final class Idle implements SensorEventListener {
     static final long WAIT = 30000, LONG = 300000;
     final IslandService s; final Handler ui = new Handler(Looper.getMainLooper()); final Runnable check = this::check, end = this::stop; final SensorManager sm; final Sensor acc;
     long touched; float shake; String why = "";
-    float[] base; int n; long from; boolean listening, preview; int turn = -1;
+    float[] base; int n; long from; boolean listening, preview; final Runnable next = this::next;
     Idle(IslandService s) { this.s = s; sm = s.getSystemService(SensorManager.class); acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER); }
 
     boolean enabled() { return s.sp.getBoolean("fx", false) && s.on("master"); }
@@ -45,12 +45,14 @@ final class Idle implements SensorEventListener {
     }
     @Override public void onAccuracyChanged(Sensor x, int a) {}
     void show(int k) {
-        if (k < 0) k = s.sp.getInt("fxn", 0); if (k >= Scene.N) k = turn = (turn + 1) % Scene.N;
+        if (k < 0) k = s.sp.getInt("fxn", 0); ui.removeCallbacks(next);
+        if (k >= Scene.N) { k = (s.sp.getInt("fxt", -1) + 1) % Scene.N; s.sp.edit().putInt("fxt", k).apply(); ui.postDelayed(next, 40000); } // очередь помним и после перезапуска
         s.v.setScene(k);
     }
+    void next() { if (s.v != null && s.v.scene >= 0 && !preview) show(-1); }
     /** Показ из настроек: 10 секунд, без ожидания. */
     void preview() { if (s.v == null || !s.v.awake || !s.on("master")) return; stop(); s.v.expand(false); preview = true; show(-1); ui.postDelayed(end, 10000); }
-    void stop() { boolean p = preview; preview = false; ui.removeCallbacks(check); ui.removeCallbacks(end); listen(false); if (s.v != null) s.v.setScene(-1); if (p && enabled()) ui.postDelayed(check, WAIT); }
+    void stop() { boolean p = preview; preview = false; ui.removeCallbacks(check); ui.removeCallbacks(end); ui.removeCallbacks(next); listen(false); if (s.v != null) s.v.setScene(-1); if (p && enabled()) ui.postDelayed(check, WAIT); }
     /** Экран погас, событие раскрыто или показан замок. */
     void sync() { if (s.v != null && s.v.scene >= 0 && (!free() || !preview && media())) touch(); }
 }
