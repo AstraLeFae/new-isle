@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
         sw(c, "Таблетка, когда ничего нет", "idle"); sw(c, "Музыка", "media"); sw(c, "Таймеры, звонки, загрузки", "ongoing"); sw(c, "Уведомления", "notif"); sw(c, "Сразу раскрывать уведомления", "peek", false); sw(c, "Зарядка", "charge");
         sw(c, "Звук, режимы, наушники, батарея, фонарик", "sys"); sw(c, "Заряд беспроводных наушников", "buds"); sw(c, "Замочек при разблокировке", "unlock"); sw(c, "Точка: камера или микрофон заняты", "priv"); sw(c, "Второй пузырёк для двух событий", "bubble");
         c = card("Вид плеера"); player(c);
+        c = card("Эффекты в покое"); effects(c);
         c = card("Now Bar от Samsung"); nowBar(c);
         text(c, "Плашка Samsung слева у часов: музыка, таймеры, звонки. Если включить её вместе с островом, события будут видны дважды.", 14, 0xFFB8BCC8, false);
         c = card("Жесты"); sw(c, "Как у iPhone: нажатие открывает приложение, удержание раскрывает", "iphone", false);
@@ -46,6 +47,7 @@ public class MainActivity extends Activity {
         boolean a = Hub.island != null, n = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(this, NotifService.class));
         st1.setText((a ? "✓  " : "○  ") + "Специальные возможности: рисовать остров"); st1.setTextColor(a ? 0xFF7CF5C4 : 0xFFFFB454);
         st2.setText((n ? "✓  " : "○  ") + "Доступ к уведомлениям: музыка и события"); st2.setTextColor(n ? 0xFF7CF5C4 : 0xFFFFB454);
+        long t = Idle.timeout(this); fxHint.setText("Через 30 секунд без касаний, если телефон лежит неподвижно. Касание или движение убирает." + (t < Idle.LONG ? "\nСейчас экран гаснет слишком быстро: в настройках дисплея нужно 5 минут или больше." : "")); fxHint.setTextColor(t < Idle.LONG ? 0xFFFFB454 : 0xFFB8BCC8);
         budsNow(); boolean h = Sys.allowed(this); st3.setText((h ? "✓  " : "○  ") + "Устройства поблизости: заряд наушников"); st3.setTextColor(h ? 0xFF7CF5C4 : 0xFFFFB454);
     }
     /** Выбор полосы трека; после выбора остров сразу показывает плеер. */
@@ -56,6 +58,18 @@ public class MainActivity extends Activity {
             b.setOnClickListener(v -> { sp.edit().putInt("bar", k).apply(); ((ScrollView) box.getParent()).smoothScrollTo(0, Math.max(0, l.getTop() - px(36))); if (Hub.island != null) Hub.island.showPlayer(); }); g.addView(b, new RadioGroup.LayoutParams(-1, -2));
         }
         g.check(sp.getInt("bar", 0) + 1); l.addView(g, new LinearLayout.LayoutParams(-1, -2));
+    }
+    TextView fxHint;
+    /** Сценка под островом, когда телефон лежит без дела. */
+    void effects(LinearLayout l) {
+        sw(l, "Показывать сценку, когда телефон лежит", "fx", false);
+        fxHint = text(l, "", 14, 0xFFB8BCC8, false);
+        RadioGroup g = new RadioGroup(this);
+        for (int i = 0; i <= Scene.N; i++) {
+            RadioButton b = new RadioButton(this); b.setId(100 + i); b.setText(i < Scene.N ? Scene.NAMES[i] : "Все по очереди"); b.setTextSize(16); b.setTextColor(0xFFFFFFFF); b.setMinHeight(px(48)); b.setButtonTintList(ColorStateList.valueOf(0xFF7CF5C4)); final int k = i;
+            b.setOnClickListener(v -> { sp.edit().putInt("fxn", k).apply(); ((ScrollView) box.getParent()).smoothScrollTo(0, Math.max(0, l.getTop() + px(20))); if (Hub.island != null) Hub.island.idle.preview(); }); g.addView(b, new RadioGroup.LayoutParams(-1, -2));
+        }
+        g.check(100 + sp.getInt("fxn", 0)); l.addView(g, new LinearLayout.LayoutParams(-1, -2));
     }
     boolean had;
     void budsNow() { boolean h = Sys.allowed(this); if (h && !had && Hub.island != null) Hub.island.sys.show(); had = h; }

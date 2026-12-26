@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Рисует таблетку и все её анимации. */
 final class IslandView extends View {
-    interface Host { void layoutNeeded(); void openAct(Act a); void nextAct(); void shade(); void select(String key); void restore(); }
+    interface Host { void layoutNeeded(); void openAct(Act a); void nextAct(); void shade(); void select(String key); void restore(); void touched(); }
     final Host host; float d;
     final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), img = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -29,6 +29,15 @@ final class IslandView extends View {
     final Spring btn = new Spring(1, 520, .5f, .002f); int btnId = -1;
     final Spring eq = new Spring(0, 90, 1f, .003f);        // громкость эквалайзера
     final Spring bub = new Spring(0, 230, .7f, .003f);     // второй пузырёк
+    final Spring fx = new Spring(0, 170, .8f, .002f);      // экранчик со сценкой под островом
+    int scene = -1, drawn; long sceneAt; Scene art2; Bitmap frame; final Paint pix = new Paint(); final Runnable frameTick = this::invalidate;
+    float cell() { return Math.max(1, Math.round(d * 1.42f)); }
+    float fxW() { return Scene.W * cell(); } float fxH() { return Scene.H * cell(); }
+    void setScene(int n) {
+        if (n == scene) return;
+        if (n >= 0) { drawn = n; sceneAt = SystemClock.uptimeMillis(); if (art2 == null) { art2 = new Scene(); frame = Bitmap.createBitmap(Scene.W, Scene.H, Bitmap.Config.ARGB_8888); } }
+        scene = n; retarget(); kick();
+    }
     int lock; long lockAt;                                 // 0 нет, 1 закрыт, 2 открыт
     Act second, bubAct; float bubX;
     int lastW, lastH, lastX;
@@ -75,7 +84,7 @@ final class IslandView extends View {
         w.t = cur == null || cur.key.equals("lock") ? Math.min(idleW, cwBase) : second != null ? Math.max(dp(90), cwBase - dp(8)) : cwBase; // с пузырьком чуть уже
         e.t = want && cur != null ? 1 : 0;
         vis.t = (cur != null || idle || !Hub.hidden.isEmpty()) && awake ? 1 : 0;
-        bub.t = second != null && !want && awake ? 1 : 0;
+        bub.t = second != null && !want && awake && scene < 0 ? 1 : 0; fx.t = scene >= 0 && !want && awake ? 1 : 0;
         host.layoutNeeded();
     }
     void expand(boolean on) { expand(on, 9000); }
@@ -101,7 +110,7 @@ final class IslandView extends View {
     @Override protected void onDraw(Canvas c) {
         long now = System.nanoTime(); float dt = last == 0 ? .008f : Math.min(.032f, (now - last) / 1e9f); last = now;
         boolean wasBig = big(), move = false;
-        for (Spring s : new Spring[]{e, w, h, vis, mix, press, pp, art, btn, eq, bub}) move |= s.step(dt);
+        for (Spring s : new Spring[]{e, w, h, vis, mix, press, pp, art, btn, eq, bub, fx}) move |= s.step(dt);
         hits.clear();
         if (vis.x > .02f) paint(c);
         if (move) postInvalidateOnAnimation();
@@ -116,12 +125,14 @@ final class IslandView extends View {
                 else if (cur.chrono || second != null && second.chrono) ui.postDelayed(tick, 500);
             }
         }
+        ui.removeCallbacks(frameTick); if (!move && fx.x > 0 && last == 0) ui.postDelayed(frameTick, 50); // 20 кадров в секунду, чтобы не тратить батарею
         if (wasBig != big() || !move) post(host::layoutNeeded);
     }
 
     void paint(Canvas c) {
         float cx = getWidth() / 2f, ee = e.x, E = sat(ee), top = top();
         float W = Math.min(lerp(w.x, expW, ee), expW * 1.012f), H = lerp(ch, h.x, ee), R = Math.min(H / 2, lerp(ch / 2, dp(38), E));
+        float F = Math.max(0, fx.x) * (1 - E); if (F > 0) { W = lerp(W, Math.max(W, fxW() + dp(6)), Math.min(1, F)); H += fxH() * F + dp(6) * Math.min(1, F); R = lerp(R, dp(24), Math.min(1, F)); }
         float sc = press.x;
         c.save();
         c.scale(sc * vis.x, sc * vis.x, cx, cy);
@@ -137,12 +148,17 @@ final class IslandView extends View {
             }
         }
         p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000); // сверху углы острее, чтобы карточка целиком закрывала часы и батарею
-        float Rt = Math.min(R, lerp(R, dp(22), E));
+        float Rt = Math.min(R, lerp(R, F > 0 ? ch / 2 : dp(22), Math.max(E, sat(F))));
         clip.rewind(); clip.addRoundRect(r, new float[]{Rt, Rt, Rt, Rt, R, R, R, R}, Path.Direction.CW); c.drawPath(clip, p);
         c.save(); c.clipPath(clip);
         if (E > .01f && cur != null) {   // мягкий цветной отсвет от обложки
             p.setShader(new RadialGradient(r.left + W * .2f, r.bottom, Math.max(1, W * .8f), alpha(col, .30f * E), alpha(col, 0), Shader.TileMode.CLAMP));
             c.drawRect(r, p); p.setShader(null);
+        }
+        if (F > .01f && art2 != null) {
+            art2.draw(drawn, (SystemClock.uptimeMillis() - sceneAt) / 1000f); frame.setPixels(art2.px, 0, Scene.W, 0, 0, Scene.W, Scene.H);
+            float fw = fxW(), y0 = top + ch + dp(1); q.set(cx - fw / 2, y0, cx + fw / 2, y0 + fxH());
+            c.save(); path.rewind(); path.addRoundRect(q, dp(19), dp(19), Path.Direction.CW); c.clipPath(path); pix.setAlpha((int) (255 * smooth(F * 1.6f - .6f))); c.drawBitmap(frame, null, q, pix); c.restore();
         }
         float m = sat(mix.x);
         if (prev != null && m < 1) layer(c, prev, 1 - smooth(m * 2), 1 - .15f * m, W, H, cx, false);
@@ -437,12 +453,14 @@ final class IslandView extends View {
         if (iphone && !want) { expand(true); return; }
         Act a = cur; expand(false); host.openAct(a); kick();
     }
+    boolean skipTap;
     int hit(float x, float y) { for (Hit t : hits) if (t.r.contains(x, y)) return t.id; return -1; }
     @Override public boolean onTouchEvent(MotionEvent ev) {
-        float x = ev.getX(), y = ev.getY();
+        float x = ev.getX(), y = ev.getY(); if (skipTap && ev.getActionMasked() != MotionEvent.ACTION_DOWN && ev.getActionMasked() != MotionEvent.ACTION_OUTSIDE) return true;
         switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_OUTSIDE: if (want) expand(false); return true;
+            case MotionEvent.ACTION_OUTSIDE: host.touched(); if (want) expand(false); return true;
             case MotionEvent.ACTION_DOWN:
+                skipTap = scene >= 0; host.touched(); if (skipTap) return true; // первое касание только убирает сценку
                 dx = x; dy = y; moved = longDone = false; down = e.x > .8f ? hit(x, y) : bubX > 0 && x > bubX - ch / 2 - dp(3) ? 99 : -1;
                 ui.removeCallbacks(autoClose);
                 if (down == 99) { kick(); return true; }
